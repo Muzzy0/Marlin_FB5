@@ -46,6 +46,106 @@
 
 #include "pins_MKS_ROBIN_NANO_common.h"
 
+#ifndef PRINTER_NAME_FB5
+  #ifndef PRINTER_NAME_FB4S
+   #define PRINTER_NAME_FB4S
+   //#define PRINTER_NAME_FB5
+  #endif
+#endif
+
+
+#ifdef PRINTER_NAME_FB5
+  #ifdef PRINTER_NAME_FB4S
+    #error "Select only one printer name"
+  #endif
+#endif
+
+//#define E1_EXTRUDER_DRIVER
+#ifdef E1_EXTRUDER_DRIVER
+  #undef E1_ENABLE_PIN
+  #undef E1_STEP_PIN
+  #undef E1_DIR_PIN
+  #undef E0_ENABLE_PIN
+  #undef E0_STEP_PIN
+  #undef E0_DIR_PIN
+
+  #define E0_ENABLE_PIN                       PA3
+  #define E0_STEP_PIN                         PA6
+  #define E0_DIR_PIN                          PA1
+#endif
+
+
+
+/*
+Управление подсветкой платой в разъеме второго экструдера
+Управление ногой En
+https://easyeda.com/sst78rust/fb4s-led-control
+*/
+//#define CASE_LED_INSTEAD_E1
+
+#ifdef CASE_LED_INSTEAD_E1
+  #define LED_CASE_PIN                      PA3
+#endif
+
+
+/*
+Управление питанием
+https://sergey1560.github.io/fb4s_howto/mks_pwc/
+*/
+#if ENABLED(MKS_PWC)
+    #undef PS_ON_PIN
+    #undef KILL_PIN
+    #undef KILL_PIN_STATE
+
+    #define KILL_PIN                          PA2
+    #define KILL_PIN_STATE                    HIGH
+    #define PS_ON_PIN                         PE5
+#endif
+
+#if HAS_FSMC_TFT
+    #undef TFT_BUFFER_SIZE
+    #define TFT_BUFFER_SIZE                  480*8
+#endif
+
+
+
+#ifndef XPT2046_X_CALIBRATION
+  #define XPT2046_X_CALIBRATION          17880
+#endif
+#ifndef XPT2046_Y_CALIBRATION
+  #define XPT2046_Y_CALIBRATION         -12234
+#endif
+#ifndef XPT2046_X_OFFSET
+  #define XPT2046_X_OFFSET                 -45
+#endif
+#ifndef XPT2046_Y_OFFSET
+  #define XPT2046_Y_OFFSET                  349
+#endif
+
+
+#if HAS_TMC220x
+  /**
+   * TMC2208/TMC2209 stepper drivers
+   */
+  //
+  // Software serial
+  //
+  #define X_SERIAL_TX_PIN                   PA6
+  #define X_SERIAL_RX_PIN                   PA1
+
+  #define Y_SERIAL_TX_PIN                   PA6
+  #define Y_SERIAL_RX_PIN                   PA1
+
+  #define Z_SERIAL_TX_PIN                   PA6
+  #define Z_SERIAL_RX_PIN                   PA1
+
+  #define E0_SERIAL_TX_PIN                  PA6
+  #define E0_SERIAL_RX_PIN                  PA1
+
+  // Reduce baud rate to improve software serial reliability
+  #define TMC_BAUD_RATE 19200
+#endif
+
 #if HAS_TFT_LVGL_UI && FAN1_PIN != PB0 && HEATER_1_PIN != PB0
   #define BOARD_INIT() OUT_WRITE(PB0, LOW)
 #endif
