@@ -15,7 +15,7 @@
 
 #include "../../../inc/MarlinConfig.h"
 
-#if SD_CONNECTION_IS(ONBOARD)
+#if SD_CONNECTION_IS(ONBOARD) && DISABLED(MKS_WIFI)   // MKS_WIFI: libs/fatfs provides the disk_* functions instead
 
 #include "onboard_sd.h"
 #include "../SPI.h"
