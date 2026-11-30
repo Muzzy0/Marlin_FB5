@@ -27,3 +27,8 @@
 void eeprom_init();
 void eeprom_write_byte(uint8_t *pos, uint8_t value);
 uint8_t eeprom_read_byte(uint8_t *pos);
+
+#if ENABLED(SPI_EEPROM_W25Q)
+  // Write the settings held in RAM to the W25Q flash (called when the settings store is closed)
+  void eeprom_hw_deinit();
+#endif

@@ -2718,6 +2718,25 @@ RN13S           - плата Robin Nano-s 1.3
  *   M502 - Revert settings to "factory" defaults. (Follow with M500 to init the EEPROM.)
  */
 #define EEPROM_SETTINGS     // Persistent storage with M500 and M501
+
+/**
+ * Flying Bear / MKS Robin Nano: where the settings are stored (choose one):
+ *   EEPROM_W25Q - the board's W25Q SPI flash (4 KB at 0x700000, away from the vendor's assets)
+ *   EEPROM_SD   - emulation on the SD card
+ */
+#define EEPROM_W25Q
+//#define EEPROM_SD
+
+#if ENABLED(EEPROM_W25Q)
+  #define SPI_EEPROM_W25Q
+  #define SPI_EEPROM
+  #define SPI_EEPROM_OFFSET   0x700000
+  #define MARLIN_EEPROM_SIZE  4096
+#elif ENABLED(EEPROM_SD)
+  #define SDCARD_EEPROM_EMULATION
+  #define MARLIN_EEPROM_SIZE  4096
+#endif
+
 //#define DISABLE_M503        // Saves ~2700 bytes of flash. Disable for release!
 #define EEPROM_CHITCHAT       // Give feedback on EEPROM commands. Disable to save flash.
 #define EEPROM_BOOT_SILENT    // Keep M503 quiet and only give errors during first load
