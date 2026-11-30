@@ -114,6 +114,11 @@ public:
 
   CardReader();
 
+  #if ENABLED(MKS_WIFI)
+    static void GetSelectedFilename(char *filename);
+    static uint32_t GetSelectedFilesize();
+  #endif
+
   // Init at startup before mounting media
   static void init();
 

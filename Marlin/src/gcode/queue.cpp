@@ -467,6 +467,16 @@ void GCodeQueue::get_serial_commands() {
       hadData = true;
 
       const int c = read_serial(p);
+
+      #if ENABLED(MKS_WIFI)
+        // Data from the WiFi module goes through its binary protocol parser;
+        // the G-code text it carries is queued from there.
+        if (p == MKS_WIFI_SERIAL_NUM) {
+          mks_wifi_input(c);
+          continue;
+        }
+      #endif
+
       if (c < 0) {
         // This should never happen, let's log it
         PORT_REDIRECT(SERIAL_PORTMASK(p));     // Reply to the serial port that sent the command

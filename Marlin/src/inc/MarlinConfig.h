@@ -58,6 +58,10 @@
 
 #include "../core/multi_language.h"
 
+#if ENABLED(MKS_WIFI)
+  #include "../libs/Segger/log.h"
+#endif
+
 #ifndef __MARLIN_DEPS__
   #include "SanityCheck.h"
   #include HAL_PATH(.., inc/SanityCheck.h)

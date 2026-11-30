@@ -232,6 +232,12 @@ RN13S           - плата Robin Nano-s 1.3
 #define BAUDRATE_2 115200   // Enable to override BAUDRATE
 
 /**
+ * Flying Bear: MKS WiFi module on SERIAL_PORT_2 (Cura upload, SD file list, temperatures).
+ * Needs the Robin Nano pins of this fork. Disable to save flash and RAM.
+ */
+#define MKS_WIFI
+
+/**
  * Select a third serial port on the board to use for communication with the host.
  * Currently supported for AVR, DUE, SAMD51, LPC1768/9, STM32/STM32F1/HC32, and Teensy 4.x,
  * and ESP32 (-2 Bluetooth, -3 the WiFi serial port; ESP32-S2/S3: -1, the native USB port).

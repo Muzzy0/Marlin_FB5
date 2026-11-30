@@ -103,11 +103,26 @@ https://sergey1560.github.io/fb4s_howto/mks_pwc/
 #endif
 
 #if HAS_FSMC_TFT
-    #undef TFT_BUFFER_SIZE
-    #define TFT_BUFFER_SIZE                  480*8
+    #undef TFT_BUFFER_WORDS
+    #define TFT_BUFFER_WORDS                  480*8
 #endif
 
 
+
+/*
+Модуль MKS WIFI
+*/
+// MKS_WIFI is enabled in Configuration.h
+#ifdef MKS_WIFI
+
+ #define MKS_WIFI_SERIAL_NUM                SERIAL_PORT_2
+ #define MKS_WIFI_UART                      USART1
+  #undef PLATFORM_M997_SUPPORT
+
+ #define MKS_WIFI_IO0                       PA8
+ #define MKS_WIFI_IO4                       PC7
+ #define MKS_WIFI_IO_RST                    PA5
+#endif
 
 #ifndef XPT2046_X_CALIBRATION
   #define XPT2046_X_CALIBRATION          17880

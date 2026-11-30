@@ -23,6 +23,11 @@
 
 #include "serial_base.h"
 
+#if ENABLED(MKS_WIFI)
+  // Output for the MKS WiFi module (the second serial port) goes through its packet encoder
+  void mks_wifi_out_add(uint8_t *data, uint32_t size);
+#endif
+
 // A mask containing a bitmap of the serial port to act upon
 // This is written to ensure a serial index is never used as a serial mask
 class SerialMask {
@@ -224,7 +229,12 @@ struct MultiSerial : public SerialBase< MultiSerial< REPEAT(NUM_SERIAL, _S_NAME)
   #undef _OUT_MASK
 
   NO_INLINE void write(uint8_t c) {
-    #define _S_WRITE(N) if (portMask.enabled(output[N])) serial##N.write(c);
+    #if ENABLED(MKS_WIFI)
+      // Port 1 is the WiFi module: its output goes through the packet encoder
+      #define _S_WRITE(N) if (portMask.enabled(output[N])) { if (N == 1) mks_wifi_out_add((uint8_t *)&c, 1); else serial##N.write(c); }
+    #else
+      #define _S_WRITE(N) if (portMask.enabled(output[N])) serial##N.write(c);
+    #endif
     REPEAT(NUM_SERIAL, _S_WRITE);
     #undef _S_WRITE
   }

@@ -341,6 +341,14 @@ void CardReader::printListing(MediaFile parent, const char * const prepend, cons
     }
     else if (is_visible_entity(p OPTARG(CUSTOM_FIRMWARE_UPLOAD, binFiles))) {
       if (prepend) SERIAL_ECHO(prepend, C('/'));
+      #if ENABLED(MKS_WIFI)
+        // The WiFi module wants the long file name only (readDir has just filled longFilename)
+        if (mks_cmd_from_wifi) {
+          createFilename(filename, p);
+          SERIAL_ECHOLN(longFilename[0] ? longFilename : filename);
+          continue;
+        }
+      #endif
       SERIAL_ECHO(createFilename(filename, p), C(' '), p.fileSize);
       if (includeTime) {
         uint16_t crmodDate = p.lastWriteDate, crmodTime = p.lastWriteTime;
@@ -428,7 +436,11 @@ void CardReader::ls(const uint8_t lsflags/*=0*/) {
       selectByName(diveDir, segment);
 
       // Print /LongNamePart to serial output or the short name if not available
-      SERIAL_CHAR('/');
+      // (the WiFi module takes the names without the leading slash)
+      #if ENABLED(MKS_WIFI)
+        if (!mks_cmd_from_wifi)
+      #endif
+          SERIAL_CHAR('/');
       SERIAL_ECHO(longFilename[0] ? longFilename : filename);
 
       // If the filename was printed then that's it
@@ -527,6 +539,27 @@ void CardReader::printSelectedFilename() {
 
   SERIAL_EOL();
 }
+
+#if ENABLED(MKS_WIFI)
+
+  // Name (long if available) and size of the open file, for the MKS WiFi module's M994 reply
+  void CardReader::GetSelectedFilename(char *filename) {
+    filename[0] = '\0';
+    if (!myfile.isOpen()) return;
+    char dosFilename[SHORT_FILENAME_BYTES];
+    myfile.getDosName(dosFilename);
+    #if ENABLED(LONG_FILENAME_HOST_SUPPORT)
+      selectFileByName(dosFilename);
+      strncpy(filename, longFilename[0] ? longFilename : dosFilename, 100);
+    #else
+      strncpy(filename, dosFilename, 100);
+    #endif
+    filename[100] = '\0';
+  }
+
+  uint32_t CardReader::GetSelectedFilesize() { return filesize; }
+
+#endif // MKS_WIFI
 
 #if ANY(HAS_SD_DETECT, HAS_USB_FLASH_DRIVE)
   static bool mount_alerted = false; // A media init fail alert is showing

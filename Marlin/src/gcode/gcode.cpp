@@ -65,6 +65,12 @@ GcodeSuite gcode;
   #include "../feature/password/password.h"
 #endif
 
+#if ENABLED(MKS_WIFI)
+  #include "../module/mks_wifi/mks_wifi_gcodes.h"
+  // True only while a command that arrived on the WiFi port is processed (not for injected commands)
+  #define FROM_MKS_WIFI() (mks_cmd_from_wifi)
+#endif
+
 #if HAS_FANCHECK
   #include "../feature/fancheck.h"
 #endif
@@ -330,6 +336,10 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
 
   KEEPALIVE_STATE(IN_HANDLER);
 
+  #if ENABLED(MKS_WIFI)
+    DEBUG("Gcode: %c %d Port: %d", parser.command_letter, parser.codenum, queue.ring_buffer.command_port().index);
+  #endif
+
  /**
   * Block all Gcodes except M511 Unlock Printer, if printer is locked
   * Will still block Gcodes if M511 is disabled, in which case the printer should be unlocked via LCD Menu
@@ -522,17 +532,30 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
       case 17: M17(); break;                                      // M17: Enable all stepper motors
 
       #if HAS_MEDIA
-        case 20: M20(); break;                                    // M20: List SD card
+        case 20:                                                  // M20: List SD card
+          #if ENABLED(MKS_WIFI)
+            // The WiFi module polls the file list; don't disturb an SD print for it
+            if (FROM_MKS_WIFI() && card.isStillPrinting()) { DEBUG("SD print, skip M20"); break; }
+          #endif
+          M20(); break;
         case 21: M21(); break;                                    // M21: Init SD card
         case 22: M22(); break;                                    // M22: Release SD card
-        case 23: M23(); break;                                    // M23: Select file
+        case 23:                                                  // M23: Select file
+          #if ENABLED(MKS_WIFI)
+            if (FROM_MKS_WIFI()) { mks_m23(parser.string_arg); no_ok = true; break; }   // mks_m23 says "ok" itself
+          #endif
+          M23(); break;
         case 24: M24(); break;                                    // M24: Start SD print
         case 25: M25(); break;                                    // M25: Pause SD print
         case 26: M26(); break;                                    // M26: Set SD index
         case 27: M27(); break;                                    // M27: Get SD status
         case 28: M28(); break;                                    // M28: Start SD write
         case 29: M29(); break;                                    // M29: Stop SD write
-        case 30: M30(); break;                                    // M30 <filename> Delete File
+        case 30:                                                  // M30 <filename> Delete File
+          #if ENABLED(MKS_WIFI)
+            if (FROM_MKS_WIFI()) { mks_m30(parser.string_arg); no_ok = true; break; }   // mks_m30 says "ok" itself
+          #endif
+          M30(); break;
 
         #if HAS_MEDIA_SUBCALLS
           case 32: M32(); break;                                  // M32: Select file and start SD print
@@ -596,7 +619,11 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 109: M109(); break;                                  // M109: Wait for hotend temperature to reach target
       #endif
 
-      case 105: M105(); no_ok = true; break;                      // M105: Report Temperatures (and say "ok")
+      case 105:                                                   // M105: Report Temperatures (and say "ok")
+        #if ENABLED(MKS_WIFI)
+          if (FROM_MKS_WIFI()) { mks_m105(); no_ok = true; break; }   // mks_m105 says "ok" itself
+        #endif
+        M105(); no_ok = true; break;
 
       #if HAS_FAN
         case 106: M106(); break;                                  // M106: Fan On
@@ -691,7 +718,11 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
       case 114: M114(); break;                                    // M114: Report current position
 
       #if ENABLED(CAPABILITIES_REPORT)
-        case 115: M115(); break;                                  // M115: Report capabilities
+        case 115:                                                 // M115: Report capabilities
+          #if ENABLED(MKS_WIFI)
+            if (FROM_MKS_WIFI()) { mks_m115(); break; }
+          #endif
+          M115(); break;
       #endif
 
       case 117: TERN_(HAS_STATUS_MESSAGE, M117()); break;         // M117: Set LCD message text, if possible
@@ -1150,7 +1181,18 @@ void GcodeSuite::process_parsed_command(bool no_ok/*=false*/) {
         case 995: M995(); break;                                  // M995: Touch screen calibration for TFT display
       #endif
 
-      #if ENABLED(PLATFORM_M997_SUPPORT)
+      #if ENABLED(MKS_WIFI)
+        case 991: if (FROM_MKS_WIFI()) { mks_m991(); no_ok = true; } break;  // M991: MKS WiFi module commands (mks_m991 says "ok" itself)
+        case 992: if (FROM_MKS_WIFI()) mks_m992(); break;         // M992
+        #if SPI_FLASH_BACKUP
+          #error "MKS_WIFI and SPI_FLASH_BACKUP both use M994"
+        #endif
+        case 994: if (FROM_MKS_WIFI()) mks_m994(); break;         // M994
+        case 997:                                                 // M997: Report printer state to the WiFi module
+          if (FROM_MKS_WIFI()) mks_m997();
+          else { TERN_(PLATFORM_M997_SUPPORT, M997()); }
+          break;
+      #elif ENABLED(PLATFORM_M997_SUPPORT)
         case 997: M997(); break;                                  // M997: Perform in-application firmware update
       #endif
 
@@ -1253,7 +1295,13 @@ void GcodeSuite::process_next_command() {
 
   // Parse the next command in the queue
   parser.parse(command.buffer);
+  #if ENABLED(MKS_WIFI)
+    mks_cmd_from_wifi = (command.port.index == MKS_WIFI_SERIAL_NUM);
+  #endif
   process_parsed_command();
+  #if ENABLED(MKS_WIFI)
+    mks_cmd_from_wifi = false;
+  #endif
 }
 
 #pragma GCC diagnostic push
