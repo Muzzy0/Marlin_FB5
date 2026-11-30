@@ -13,6 +13,54 @@
     <a href="//fosstodon.org/@marlinfirmware"><img alt="Follow MarlinFirmware on Mastodon" src="https://img.shields.io/mastodon/follow/109450200866020466?domain=https%3A%2F%2Ffosstodon.org&logoColor=%2300B&style=social"></a>
 </p>
 
+## Flying Bear Ghost 4S / 5 support (this fork)
+
+This fork of Marlin adds the Flying Bear Ghost 4S and Ghost 5 specifics on top of current Marlin `bugfix-2.1.x`: the configuration for the printers' MKS Robin Nano family boards, the **MKS WiFi module** (Cura upload, SD card file list, temperatures) and **settings stored in the board's W25Q SPI flash**, with the stock TFT35 touch screen (Color UI).
+
+It is a port, not a merge, of [Sergey1560/Marlin_FB4S](https://github.com/Sergey1560/Marlin_FB4S) (branch `FB4S_WIFI`, built on Marlin 2.1.2.1), which holds the original work: the WiFi module protocol, the FatFs/SDIO code and the printer configurations. The changes are re-applied here as a small stack of commits so they can be moved to newer Marlin releases; each commit message says what it ports. Credit for the Flying Bear code goes to Sergey1560 and the contributors of that repository (including X-Dron and Sergey Terentiev).
+
+> **Status: not run on a printer yet.** Everything below builds, but nothing has been tested on hardware. Start with the checklist in "First flash", and keep the stock firmware for your board to go back to.
+
+### Environments
+
+Build one with `pio run -e <env>`. The firmware to put on the SD card is `.pio/build/<env>/Robin_nano35.bin` (not `firmware.bin`). The default environment is `mks_robin_nano_v1v2_fb5_2208`.
+
+| Environment | Printer | Board | Drivers | Tested on hardware |
+|---|---|---|---|---|
+| `mks_robin_nano_v1v2_fb5_2208` | Ghost 5 | Reborn 2.0 / Robin Nano 1.x (STM32F103) | 4 x TMC2208 | not yet |
+| `mks_robin_nano_v1v2_fb5_a4988` | Ghost 5 | Reborn 2.0 / Robin Nano 1.x | 2 x TMC2208 (X, Y) + 2 x A4988 (Z, E) | not yet |
+| `mks_robin_nano_v1v2_fb5_rb30` | Ghost 5 | Reborn 3.0 (STM32F103) | 4 x TMC2208 | not yet |
+| `mks_robin_nano_v1v2_fb4s_2208` | Ghost 4S | Reborn 2.0 / Robin Nano 1.x | 4 x TMC2208 | not yet |
+| `mks_robin_nano_v1v2_fb4s_a4988` | Ghost 4S | Reborn 2.0 / Robin Nano 1.x | 4 x A4988 | not yet |
+| `mks_robin_nano_v1_3_2208` | Ghost 5 | Robin Nano v1.3 (STM32F407) | 4 x TMC2208 | not yet |
+| `mks_robin_nano_v1_3_a4988` | Ghost 5 | Robin Nano v1.3 | 2 x TMC2208 + 2 x A4988 | not yet |
+| `mks_robin_nano_v1_3_s` | Ghost 5 | Robin Nano-S v1.3 (STM32F407) | 4 x TMC2208 | not yet |
+| `mks_robin_nano_v1_3_s_2209` | Ghost 5 | Robin Nano-S v1.3 | TMC2209 on the extruder | not yet |
+| `mks_robin_nano_v1v2_<name>_maple` | as the STM32F103 environments above | same | same | not yet |
+
+The `_maple` environments (for `fb4s_2208`, `fb4s_a4988`, `fb5_2208`, `fb5_a4988`, `fb5_rb30`) use the older Maple STM32F1 core instead of STM32duino; they build, are larger, and are only there for completeness.
+
+The printer, board and driver choices are made by the environment (`PRINTER_DRV_TYPE`, `PRINTER_NAME_FB4S` / `PRINTER_NAME_FB5` in `ini/flyingbear.ini`); the tables behind them are at the top of `Marlin/Configuration.h`. Motion, PID, bed size and the other printer settings in `Configuration.h` / `Configuration_adv.h` are the original author's for these printers: check them against your own machine.
+
+### First flash
+
+Use the environment for your board and drivers, copy `Robin_nano35.bin` to the SD card, power on. After flashing, initialise the settings once (Configuration → Advanced settings → Initialize EEPROM; the firmware also does it by itself when the stored data is invalid), then compare `M503` with your old settings (the filament runout sensor starts disabled: enable it with `M412 S1` and `M500`), check the endstops by hand with `M119`, and test heaters and axes one at a time with your hand on the power switch.
+
+### What differs from the original fork
+
+- Settings are stored in the W25Q flash at `0x700000` (4096 bytes), as in the original, but the flash sector is rewritten only when a setting changed.
+- WiFi-specific handling of `M20`, `M23`, `M30`, `M105`, `M115`, `M991`, `M992`, `M994` and `M997` applies only to commands that arrive on the WiFi port. USB and touch screen commands behave like upstream Marlin. The WiFi port gets one `ok` per command, and output meant for USB is not copied to the WiFi module.
+- `MKS_WIFI` is switched on in `Configuration.h`; with it off none of the WiFi code is built.
+- The original's custom Russian font is not carried over: Russian text uses Marlin's own Cyrillic fonts (`LCD_LANGUAGE_2 ru`).
+
+### Not ported yet
+
+- The Color UI lamp (case light) button: it was never switched on in the original configuration.
+- The LVGL "MKS UI" branch of the original.
+- Emergency commands (`M108`, `M112`) sent through the WiFi module do not interrupt a running heat-up wait or the queue, because they travel inside the module's packets.
+- A WiFi file upload is only accepted when nothing is printing, paused or moving; trying it during a print holds the module in reset until the next power-up.
+- Known limits of the original WiFi support still apply: file names in Russian are not shown correctly in Cura, and only SD cards of 1 GB or larger (SD v2.0+) work with the module.
+
 ### 🌍 Translations
 
 <table>
