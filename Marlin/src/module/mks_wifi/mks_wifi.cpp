@@ -85,7 +85,8 @@ void mks_wifi_out_add(uint8_t *data, uint32_t size){
 	ESP_PROTOC_FRAME esp_frame;
 
 	while (size--){
-		if(*data == 0x0a){
+		const uint8_t c = *data++;	// always move on (the original read a line break again and again)
+		if(c == 0x0a){
 			//Перевод строки => сформировать пакет, отправить, сбросить индекс
 			esp_frame.type=ESP_TYPE_FILE_FIRST; //Название типа из прошивки MKS. Смысла не имееет.
 			esp_frame.dataLen=strnlen((char *)mks_out_buffer,MKS_OUT_BUFF_SIZE);
@@ -106,7 +107,7 @@ void mks_wifi_out_add(uint8_t *data, uint32_t size){
 			line_index=0;
 		}else{
 			//писать в буфер			
-			mks_out_buffer[line_index++]=*data++;
+			mks_out_buffer[line_index++]=c;
 		}
 
 		if(line_index >= MKS_OUT_BUFF_SIZE){
@@ -135,22 +136,38 @@ uint8_t mks_wifi_input(uint8_t data){
 	// 	return 1;
 	// }	
 	
-	if(data == ESP_PROTOC_HEAD){
+	// The head byte starts a packet only between packets. Inside one, 0xA5 is ordinary data
+	// (a length of 165, a byte of the file size, an IP address octet, part of a UTF-8 file name);
+	// the original restarted on every 0xA5 and so lost those packets.
+	if(!packet_start_flag){
+		if(data != ESP_PROTOC_HEAD){
+			DEBUG("Byte not in packet %0X - [%c]",data,data);
+			return 1;
+		}
 		payload_size = ESP_PACKET_DATA_MAX_SIZE;
 		packet_start_flag=1;
 		packet_index=0;
 		memset((uint8_t*)mks_in_buffer,0,MKS_IN_BUFF_SIZE);
-	}else if(!packet_start_flag){
-		DEBUG("Byte not in packet %0X - [%c]",data,data);
-		return 1;
 	}
 
-	if(packet_start_flag){
-		mks_in_buffer[packet_index]=data;
-	}
+	mks_in_buffer[packet_index]=data;
 
 	if(packet_index == 1){
 		packet_type = mks_in_buffer[1];
+
+		if(packet_type > ESP_TYPE_WIFI_LIST){
+			// No such packet type: the head was a stray byte (noise, or a packet cut short).
+			// Give up on it at once, so a false start can't swallow the packets that follow.
+			// The byte may itself be the head of the next packet.
+			packet_index=0;
+			packet_start_flag = (data == ESP_PROTOC_HEAD);
+			if(packet_start_flag){
+				memset((uint8_t*)mks_in_buffer,0,MKS_IN_BUFF_SIZE);
+				mks_in_buffer[0]=data;
+				packet_index=1;
+			}
+			return 1;
+		}
 	}
 
 	if(packet_index == 3){
@@ -313,8 +330,12 @@ void mks_wifi_parse_packet(ESP_PROTOC_FRAME *packet){
 				}else{
 					//Попытка запустить передачу файла во время печати
 					//Отключение модуля wifi
-					DEBUG("Shutdown wifi");
+					// Restart the module so it gives up the transfer. (The original left it in
+					// reset, which switched WiFi off until the printer was power-cycled.)
+					DEBUG("Upload refused, restart wifi");
 					WRITE(MKS_WIFI_IO_RST, LOW);
+					safe_delay(100);
+					WRITE(MKS_WIFI_IO_RST, HIGH);
 				}
 			break;
 		case ESP_TYPE_FILE_FRAGMENT:

@@ -40,9 +40,15 @@
   //#define FLASH_EEPROM_EMULATION                // Use Flash-based EEPROM emulation
 #endif
 
-#define LED_PIN                             PB1
+// Flying Bear specifics. They apply only with this fork's Flying Bear Configuration.h,
+// which always defines PRINTER_DRV_TYPE, so other users of this board get the upstream pins.
+#ifdef PRINTER_DRV_TYPE
+  #define LED_PIN                           PB1
+#endif
 
 #include "../stm32f1/pins_MKS_ROBIN_NANO_common.h"
+
+#ifdef PRINTER_DRV_TYPE   // Flying Bear specifics, as above
 
 #ifdef PRINTER_NAME_FB4S
   #undef PRINTER_NAME_FB4S
@@ -75,6 +81,8 @@
     #define TFT_BUFFER_WORDS                  480*30
 #endif
 
+#endif // PRINTER_DRV_TYPE
+
 
 /*
 Модуль MKS WIFI
@@ -91,6 +99,8 @@
  #define MKS_WIFI_IO_RST                    PA5
 #endif
 
+#ifdef PRINTER_DRV_TYPE   // Flying Bear specifics, as above
+
 #ifndef XPT2046_X_CALIBRATION
   #define XPT2046_X_CALIBRATION          17880
 #endif
@@ -103,3 +113,5 @@
 #ifndef XPT2046_Y_OFFSET
   #define XPT2046_Y_OFFSET                  349
 #endif
+
+#endif // PRINTER_DRV_TYPE

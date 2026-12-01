@@ -48,9 +48,17 @@ Use the environment for your board and drivers, copy `Robin_nano35.bin` to the S
 
 ### What differs from the original fork
 
-- Settings are stored in the W25Q flash at `0x700000` (4096 bytes), as in the original, but the flash sector is rewritten only when a setting changed.
+- Settings are stored in the W25Q flash at `0x700000` (4096 bytes), as in the original, but the flash sector is rewritten only when a setting changed, and is read back afterwards: a write that did not take is reported (`Error writing to EEPROM!`) instead of passing silently.
 - WiFi-specific handling of `M20`, `M23`, `M30`, `M105`, `M115`, `M991`, `M992`, `M994` and `M997` applies only to commands that arrive on the WiFi port. USB and touch screen commands behave like upstream Marlin. The WiFi port gets one `ok` per command, and output meant for USB is not copied to the WiFi module.
+- Fixes to the original WiFi code:
+  - A packet from the module is no longer dropped when it contains the byte `0xA5` (some file sizes, lengths, IP addresses and UTF-8 file names).
+  - The `M105` reply to the module carries the temperatures (the original printed them with `%.1f`, which the firmware's printf does not support).
+  - The heaters are switched off completely for the duration of an upload, on both STM32 cores.
+  - An upload that cannot start (no SD card, file cannot be created) or is refused no longer leaves the module stalled or held in reset: the module is restarted, and the heater targets are restored.
+  - Deleting a file, or selecting one, from the WiFi side is refused while a print is running or paused (it would abort the print).
+  - The length of each upload packet is checked, and a failed upload no longer leaves a partial file on the card under its own name.
 - `MKS_WIFI` is switched on in `Configuration.h`; with it off none of the WiFi code is built.
+- The Flying Bear additions to the shared Robin Nano pin files only apply with this fork's `Configuration.h` (they are guarded by `PRINTER_DRV_TYPE`).
 - The original's custom Russian font is not carried over: Russian text uses Marlin's own Cyrillic fonts (`LCD_LANGUAGE_2 ru`).
 
 ### Not ported yet
@@ -58,8 +66,8 @@ Use the environment for your board and drivers, copy `Robin_nano35.bin` to the S
 - The Color UI lamp (case light) button: it was never switched on in the original configuration.
 - The LVGL "MKS UI" branch of the original.
 - Emergency commands (`M108`, `M112`) sent through the WiFi module do not interrupt a running heat-up wait or the queue, because they travel inside the module's packets.
-- A WiFi file upload is only accepted when nothing is printing, paused or moving; trying it during a print holds the module in reset until the next power-up.
-- Known limits of the original WiFi support still apply: file names in Russian are not shown correctly in Cura, and only SD cards of 1 GB or larger (SD v2.0+) work with the module.
+- A WiFi file upload is only accepted when nothing is printing, paused or moving; otherwise the module is restarted to cancel the transfer, and WiFi is back a few seconds later.
+- Known limits of the original WiFi support still apply: file names in Russian are not shown correctly in Cura, and only SD cards of 1 GB or larger (SD v2.0+) work with the module. Judging by the code (not tested), Cura's Stop button and print progress do not work either: the plugin sends `M26` to stop and expects an `M27 <percent>` reply, and both go to Marlin's own `M26` / `M27`, which mean something else.
 
 ### 🌍 Translations
 

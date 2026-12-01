@@ -122,6 +122,22 @@ uint8_t get_dos_filename(char *filename, char* dosfilename){
 
 
 
+/*
+The upload can't start (no card, or the file can't be created). The ESP is already waiting
+to send the file, so restart it, and give the heaters their targets back.
+(The original just returned: the ESP stayed held off and the targets stayed at 0.)
+*/
+static void mks_wifi_upload_cancel(const int16_t save_e0, const int16_t save_bed){
+   WRITE(MKS_WIFI_IO_RST, LOW);
+   safe_delay(200);
+   WRITE(MKS_WIFI_IO_RST, HIGH);
+
+   WRITE(MKS_WIFI_IO4, LOW); //Включить передачу от ESP
+
+   thermalManager.setTargetBed(save_bed);
+   thermalManager.setTargetHotend(save_e0,0);
+}
+
 void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
 	char str[100];
    UINT bytes_writen=0;
@@ -148,9 +164,11 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
    
    DEBUG("Saved target temp E0 %d Bed %d",save_e0,save_bed);
    
-   thermalManager.setTargetBed(0);
-   thermalManager.setTargetHotend(0,0);
-   thermalManager.task();
+   // Heaters off for the whole upload: targets, PWM duty and pins. Nothing regulates them until
+   // it ends, and where the temperature timer keeps running (the Maple core, which uses TIM2)
+   // its interrupt would go on switching the old duty. Zeroing the targets alone doesn't stop
+   // that: task() only recalculates the duty when a fresh temperature reading is waiting.
+   thermalManager.disable_all_heaters();
  	//Установить имя файла. Смещение на 3 байта, чтобы добавить путь к диску
    file_name[0]='0';
    file_name[1]=':';
@@ -170,6 +188,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
       ui.set_status((const char *)"Error SD mount",true);
       ui.update();
       mks_wifi_sd_deinit();
+      mks_wifi_upload_cancel(save_e0, save_bed);
       return;
    }
    
@@ -181,6 +200,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
       ui.set_status((const char *)"File open error",true);
       ui.update();
       mks_wifi_sd_deinit();
+      mks_wifi_upload_cancel(save_e0, save_bed);
       return;
    }
 
@@ -199,6 +219,7 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
    dma_timeout = DMA_TIMEOUT; //Тайм-аут, на случай если передача зависла.
    last_sector = 0;
    buffer_ready = 0;
+   dma_stopped = 0;   // left at 2 by a failed upload, it made every later upload fail after its first packet
    
 // delay(200);	
    mks_wifi_empty_uart();
@@ -256,6 +277,15 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
          }
 
          data_size = (*(data_packet+3) << 8) | *(data_packet+2);
+
+         // The length comes from the wire and nothing else checks the packet: it has to cover the
+         // 4 bytes of sector number and flags, and to fit in one packet with its head and tail.
+         if((data_size < 4) || (data_size > (ESP_PACKET_SIZE - 5))){
+            ERROR("Bad packet length %d",data_size);
+            dma_stopped = 2;
+            break;
+         }
+
          data_size -= 4; //4 байта с номером сегмента и флагами
 
          memcpy((uint8_t *)file_buff+file_data_size,(uint8_t*)(data_packet+8),data_size);
@@ -384,7 +414,12 @@ void mks_wifi_start_file_upload(ESP_PROTOC_FRAME *packet){
 		str[3 + name_len] = 0; } 
 
          DEBUG("Rename file %s",file_name);
-         f_rename(file_name,"file_failed.gcode");
+         // A file_failed.gcode left by an earlier failure would block the rename and leave
+         // this partial file on the card under its real name.
+         f_unlink("file_failed.gcode");
+         if(f_rename(file_name,"file_failed.gcode") != FR_OK){
+            f_unlink(file_name);
+         }
 
          TERN_(USE_WATCHDOG, wd_reset());
          mks_wifi_sd_deinit();

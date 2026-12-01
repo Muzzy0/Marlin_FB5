@@ -50,11 +50,10 @@
 
 #define SPI_DEVICE                             2  // Maple
 
-/*
-BlTouch
-*/
-#define SERVO0_PIN                           PA8   
-#define BL_TOUCH_Z_PIN                      PA11
+//
+// Servos
+//
+#define SERVO0_PIN                          PA8   // Enable BLTOUCH
 
 //
 // Limit Switches

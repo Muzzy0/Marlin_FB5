@@ -46,6 +46,10 @@
 
 #include "pins_MKS_ROBIN_NANO_common.h"
 
+// Flying Bear specifics. They apply only with this fork's Flying Bear Configuration.h,
+// which always defines PRINTER_DRV_TYPE, so other users of this board get the upstream pins.
+#ifdef PRINTER_DRV_TYPE
+
 #ifndef PRINTER_NAME_FB5
   #ifndef PRINTER_NAME_FB4S
    #define PRINTER_NAME_FB4S
@@ -107,6 +111,8 @@ https://sergey1560.github.io/fb4s_howto/mks_pwc/
     #define TFT_BUFFER_WORDS                  480*8
 #endif
 
+#endif // PRINTER_DRV_TYPE
+
 
 
 /*
@@ -123,6 +129,8 @@ https://sergey1560.github.io/fb4s_howto/mks_pwc/
  #define MKS_WIFI_IO4                       PC7
  #define MKS_WIFI_IO_RST                    PA5
 #endif
+
+#ifdef PRINTER_DRV_TYPE   // Flying Bear specifics, as above
 
 #ifndef XPT2046_X_CALIBRATION
   #define XPT2046_X_CALIBRATION          17880
@@ -160,6 +168,8 @@ https://sergey1560.github.io/fb4s_howto/mks_pwc/
   // Reduce baud rate to improve software serial reliability
   #define TMC_BAUD_RATE 19200
 #endif
+
+#endif // PRINTER_DRV_TYPE
 
 #if HAS_TFT_LVGL_UI && FAN1_PIN != PB0 && HEATER_1_PIN != PB0
   #define BOARD_INIT() OUT_WRITE(PB0, LOW)

@@ -39,8 +39,7 @@
 size_t PersistentStore::capacity()    { return MARLIN_EEPROM_SIZE - eeprom_exclude_size; }
 
 bool PersistentStore::access_finish() {
-  TERN_(SPI_EEPROM_W25Q, eeprom_hw_deinit());
-  return true;
+  return TERN1(SPI_EEPROM_W25Q, eeprom_hw_deinit());
 }
 
 bool PersistentStore::access_start() {
