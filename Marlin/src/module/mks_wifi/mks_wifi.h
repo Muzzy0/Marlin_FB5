@@ -64,6 +64,12 @@ void mks_wifi_init(void);
 void mks_wifi_set_param(void);
 
 uint8_t mks_wifi_input(uint8_t data);
+
+// Read what the module has sent (every main loop pass, also while the G-code queue is full)
+void mks_wifi_poll(void);
+
+// Forget the lines from the module that are still waiting for room in the G-code queue
+void mks_wifi_drop_pending(void);
 void mks_wifi_parse_packet(ESP_PROTOC_FRAME *packet);
 
 uint16_t mks_wifi_build_packet(uint8_t *packet, ESP_PROTOC_FRAME *esp_frame);
@@ -72,6 +78,9 @@ uint8_t mks_wifi_check_packet(uint8_t *in_data);
 uint8_t check_char_allowed(char data);
 
 void mks_wifi_send(uint8_t *packet, uint16_t size);
+
+// Send one complete line (no line break in it) to the module now, as a packet of its own
+void mks_wifi_send_line(const char * const line);
 
 #endif
 #endif

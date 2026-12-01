@@ -697,6 +697,12 @@ void GCodeQueue::get_serial_commands() {
  *  - The SD card file being actively printed
  */
 void GCodeQueue::get_available_commands() {
+  #if ENABLED(MKS_WIFI)
+    // The WiFi module is read even while the queue is full: its status and
+    // stop commands are answered without the queue (mks_wifi_fast_command)
+    mks_wifi_poll();
+  #endif
+
   if (ring_buffer.full()) return;
 
   get_serial_commands();

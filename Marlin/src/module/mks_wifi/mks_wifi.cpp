@@ -11,6 +11,7 @@
 #include "../../lcd/marlinui.h"
 #include "../planner.h"
 #include "mks_wifi_sd.h"
+#include "mks_wifi_gcodes.h"
 
 volatile uint8_t mks_in_buffer[MKS_IN_BUFF_SIZE];
 uint8_t mks_out_buffer[MKS_OUT_BUFF_SIZE];
@@ -117,6 +118,109 @@ void mks_wifi_out_add(uint8_t *data, uint32_t size){
 			break;
 		}
 	}
+}
+
+/*
+Sends one complete line to the ESP at once, as a packet of its own.
+Unlike mks_wifi_out_add() it doesn't go through the line being collected from the serial
+output, so a status reply can't end up in the middle of a line that isn't finished yet.
+*/
+void mks_wifi_send_line(const char * const line){
+	ESP_PROTOC_FRAME esp_frame;
+	uint16_t packet_size;
+
+	esp_frame.type=ESP_TYPE_FILE_FIRST; //Название типа из прошивки MKS. Смысла не имееет.
+	esp_frame.dataLen=strnlen(line,MKS_OUT_BUFF_SIZE-1);
+	esp_frame.data=(uint8_t *)line;
+	packet_size=mks_wifi_build_packet((uint8_t *)esp_packet,&esp_frame);
+
+	if(packet_size == 0){
+		ERROR("Build packet failed");
+		return;
+	}
+
+	mks_wifi_send((uint8_t *)esp_packet, packet_size);
+}
+
+/*
+Lines for the G-code queue that didn't fit when they arrived: the queue is full all through
+an SD print and during long commands. They wait here, in order, and go in as slots come
+free. (The original dropped every line of a packet that didn't fit.)
+*/
+#define MKS_PENDING_LINES 4
+static char mks_pending[MKS_PENDING_LINES][MAX_CMD_SIZE];
+static uint8_t mks_pending_count=0;
+
+//Forget the waiting lines (a print was stopped or has ended: they belonged to it)
+void mks_wifi_drop_pending(void){
+	mks_pending_count=0;
+}
+
+static void mks_wifi_flush_pending(void){
+	while(mks_pending_count){
+		if(!GCodeQueue::ring_buffer.enqueue((const char *)mks_pending[0], false, MKS_WIFI_SERIAL_NUM)){
+			return; //Still full
+		}
+		mks_pending_count--;
+		memmove(mks_pending[0], mks_pending[1], mks_pending_count * MAX_CMD_SIZE);
+	}
+}
+
+static void mks_wifi_queue_line(const char * const line){
+	const char *p = line;
+
+	//Nothing to run in an empty line or a comment (and the queue never takes a comment)
+	while((*p == ' ') || (*p == 0x0d)) p++;
+	if((*p == 0) || (*p == ';')){
+		return;
+	}
+
+	mks_wifi_flush_pending();
+
+	if((mks_pending_count == 0) && GCodeQueue::ring_buffer.enqueue(line, false, MKS_WIFI_SERIAL_NUM)){
+		return;
+	}
+
+	if(mks_pending_count < MKS_PENDING_LINES){
+		strncpy(mks_pending[mks_pending_count], line, MAX_CMD_SIZE-1);
+		mks_pending[mks_pending_count][MAX_CMD_SIZE-1]=0;
+		mks_pending_count++;
+	}else{
+		ERROR("Queue full, command dropped");
+	}
+}
+
+/*
+Reads what the ESP has sent. Called on every pass of GCodeQueue::get_available_commands(),
+also while the G-code queue is full, when Marlin reads no serial port at all: without this
+the module went unheard all through the heat-up wait at the start of a print, so neither
+the state nor a Stop got through until the first move.
+*/
+void mks_wifi_poll(void){
+	static bool busy=false;
+	static bool was_printing=false;
+
+	if(busy){
+		return;
+	}
+	busy=true;
+
+	// When a print ends or is stopped (from here, the screen or the host) Marlin empties its
+	// queue. Lines still waiting here must go the same way, not run after it: a leftover
+	// M104 would heat the nozzle again with no print.
+	const bool printing=mks_print_in_progress();
+	if(was_printing && !printing){
+		mks_wifi_drop_pending();
+	}
+	was_printing=printing;
+
+	mks_wifi_flush_pending();
+
+	while(MYSERIAL2.available() > 0){
+		mks_wifi_input(MYSERIAL2.read());
+	}
+
+	busy=false;
 }
 
 uint8_t mks_wifi_input(uint8_t data){
@@ -309,12 +413,29 @@ void mks_wifi_parse_packet(ESP_PROTOC_FRAME *packet){
 				
 				cmd_index = 0;
 				memset(gcode_cmd,0,sizeof(gcode_cmd));
+
+				// A Stop (M26) never comes in the same packet as the module's status poll
+				// (M991, M992, M994, M997). If one seems to, a bit went wrong in the poll's
+				// M27: the packets have no checksum, and "M27" is one bit away from "M26".
+				bool stop_allowed;
+				stop_allowed = true;
+				for(uint32_t i=0; (i+2) < packet->dataLen; i++){
+					if((packet->data[i] == 'M') && (packet->data[i+1] == '9') && (packet->data[i+2] == '9')){
+						stop_allowed = false;
+						break;
+					}
+				}
+
 				for(uint32_t i=0; i<packet->dataLen; i++){
 					
 					if(packet->data[i] != 0x0A){
 						if (cmd_index < sizeof(gcode_cmd) - 1) gcode_cmd[cmd_index++] = packet->data[i];
 					}else{
-						GCodeQueue::ring_buffer.enqueue((const char *)gcode_cmd, false, MKS_WIFI_SERIAL_NUM);
+						// The module's status and stop commands are answered here and now;
+						// everything else goes through the G-code queue.
+						if(!mks_wifi_fast_command(gcode_cmd, stop_allowed)){
+							mks_wifi_queue_line(gcode_cmd);
+						}
 						cmd_index = 0;
 						memset(gcode_cmd,0,sizeof(gcode_cmd));
 					}
@@ -325,7 +446,8 @@ void mks_wifi_parse_packet(ESP_PROTOC_FRAME *packet){
 				//Передача файла останавливает все процессы, 
 				//поэтому печать в этот момент не возможна.
 				// An upload takes over the SD card and stops the heaters and motion: only when nothing is going on
-			if (!Marlin::printingIsActive() && !Marlin::printingIsPaused() && !CardReader::isFileOpen() && !planner.has_blocks_queued()){
+				// (A file that is only selected doesn't count: the upload closes it.)
+			if (!mks_print_in_progress() && !planner.has_blocks_queued()){
 					mks_wifi_start_file_upload(packet);
 				}else{
 					//Попытка запустить передачу файла во время печати

@@ -57,6 +57,7 @@ Use the environment for your board and drivers, copy `Robin_nano35.bin` to the S
   - An upload that cannot start (no SD card, file cannot be created) or is refused no longer leaves the module stalled or held in reset: the module is restarted, and the heater targets are restored.
   - Deleting a file, or selecting one, from the WiFi side is refused while a print is running or paused (it would abort the print).
   - The length of each upload packet is checked, and a failed upload no longer leaves a partial file on the card under its own name.
+- Printer state, progress and Stop in Cura (the original lists the state display as not working). The module asks for these itself, several commands per packet, and during an SD print the full G-code queue let only the first one in. Now the module's status and stop commands (`M997`, `M27`, `M992`, `M994`, `M991`, and `M105` / `M26` without parameters) are answered as soon as they arrive, without the queue, and the WiFi port is read even while the queue is full (the whole heat-up wait at the start of a print, for one). `M26` from the module stops the print exactly as the Stop button on the screen does. Other commands from WiFi that find the queue full wait their turn (up to four) instead of being dropped.
 - `MKS_WIFI` is switched on in `Configuration.h`; with it off none of the WiFi code is built.
 - The Flying Bear additions to the shared Robin Nano pin files only apply with this fork's `Configuration.h` (they are guarded by `PRINTER_DRV_TYPE`).
 - The original's custom Russian font is not carried over: Russian text uses Marlin's own Cyrillic fonts (`LCD_LANGUAGE_2 ru`).
@@ -67,7 +68,7 @@ Use the environment for your board and drivers, copy `Robin_nano35.bin` to the S
 - The LVGL "MKS UI" branch of the original.
 - Emergency commands (`M108`, `M112`) sent through the WiFi module do not interrupt a running heat-up wait or the queue, because they travel inside the module's packets.
 - A WiFi file upload is only accepted when nothing is printing, paused or moving; otherwise the module is restarted to cancel the transfer, and WiFi is back a few seconds later.
-- Known limits of the original WiFi support still apply: file names in Russian are not shown correctly in Cura, and only SD cards of 1 GB or larger (SD v2.0+) work with the module. Judging by the code (not tested), Cura's Stop button and print progress do not work either: the plugin sends `M26` to stop and expects an `M27 <percent>` reply, and both go to Marlin's own `M26` / `M27`, which mean something else.
+- Known limits of the original WiFi support still apply: file names in Russian are not shown correctly in Cura, and only SD cards of 1 GB or larger (SD v2.0+) work with the module. Pause and resume from Cura still go through the G-code queue, so during a print they take effect only after the commands already queued.
 
 ### 🌍 Translations
 
