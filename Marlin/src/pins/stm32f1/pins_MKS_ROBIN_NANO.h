@@ -46,6 +46,12 @@
 
 #include "pins_MKS_ROBIN_NANO_common.h"
 
+// Flying Bear: a smaller TFT buffer (3840 words instead of 14400) frees about 21 KB of the 64 KB RAM
+#if HAS_FSMC_TFT
+  #undef TFT_BUFFER_WORDS
+  #define TFT_BUFFER_WORDS (480 * 8)
+#endif
+
 #if HAS_TFT_LVGL_UI && FAN1_PIN != PB0 && HEATER_1_PIN != PB0
   #define BOARD_INIT() OUT_WRITE(PB0, LOW)
 #endif

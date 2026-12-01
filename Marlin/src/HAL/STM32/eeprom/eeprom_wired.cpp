@@ -41,7 +41,9 @@
 size_t PersistentStore::capacity() { return MARLIN_EEPROM_SIZE - eeprom_exclude_size; }
 
 bool PersistentStore::access_start()  { eeprom_init(); return true; }
-bool PersistentStore::access_finish() { return true; }
+bool PersistentStore::access_finish() {
+  return TERN1(SPI_EEPROM_W25Q, eeprom_hw_deinit());
+}
 
 bool PersistentStore::write_data(int &pos, const uint8_t *value, size_t size, uint16_t *crc) {
   static uint8_t written = 0; // Counted across calls since settings are written one field at a time
