@@ -422,6 +422,7 @@
 #define BOARD_VOXELAB_AQUILA          5069  // Voxelab Aquila V1.0.0/V1.0.1 (GD32F103RC / N32G455RE / STM32F103RE)
 #define BOARD_SPRINGER_CONTROLLER     5070  // ORCA 3D SPRINGER Modular Controller (STM32F103VC)
 #define BOARD_ATOMSTACK_FB5_V2        5071  // Atomstack FB5 V2.0 (STM32F103RCT6)
+#define BOARD_ZORTRAX_M200            5072  // Zortrax M200/M300 (STM32F103VC)
 
 //
 // ARM Cortex-M4F
@@ -500,6 +501,9 @@
 #define BOARD_PRUSA_BUDDY                   5263  // Prusa Buddy (STM32F407VGT6) as found in the Prusa MINI
 #define BOARD_LDO_LEVIATHAN_V1_2            5264  // LDO Leviathan v1.2 (STM32F446ZE)
 #define BOARD_CREALITY_V24S1_200            5265  // Creality v2.4.S1_200 (STM32F401RC) CR-FDM-v2.4.S1_200 as found in the Sermoon V1 / V1 Pro
+#define BOARD_LANGGO407_V1                  5266  // Langgo407 BC.DZ.PC000007 (STM32F407ZE)
+#define BOARD_LANGGO407_V2                  5267  // Langgo407 F4Z_MC before ver3.0 (STM32F407ZE)
+#define BOARD_LANGGO407_V3                  5268  // Langgo407 F4Z_MC ver3.0 and later (STM32F407ZE)
 
 //
 // Other ARM Cortex-M4
