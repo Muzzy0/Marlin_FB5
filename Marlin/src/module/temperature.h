@@ -200,9 +200,10 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       int low() const { return MIN_POW; }
       int high() const { return MAX_POW; }
       void reset() { pid_reset = true; }
-      void set(float p, float i, float d, float c=1, float f=0) { set_Kp(p); set_Ki(i); set_Kd(d); set_Kc(c); set_Kf(f); }
+      // Setting only P, I, and D must leave Kc and Kf unchanged
+      void set(float p, float i, float d) { set_Kp(p); set_Ki(i); set_Kd(d); }
       void set(const raw_pid_t &raw) { set(raw.p, raw.i, raw.d); }
-      void set(const raw_pidcf_t &raw) { set(raw.p, raw.i, raw.d, raw.c, raw.f); }
+      void set(const raw_pidcf_t &raw) { set(raw.p, raw.i, raw.d); }
 
       float get_fan_scale_output(const uint8_t) { return 0; }
 
@@ -258,15 +259,8 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       float c() const { return Kc; }
       void set_Kc(float c) { Kc = c; }
       float cTerm() const { return work_c; }
-      void set(float p, float i, float d, float c=1, float f=0) {
-        base::set_Kp(p);
-        base::set_Ki(i);
-        base::set_Kd(d);
-        set_Kc(c);
-        base::set_Kf(f);
-      }
-      void set(const raw_pid_t &raw) { set(raw.p, raw.i, raw.d); }
-      void set(const raw_pidcf_t &raw) { set(raw.p, raw.i, raw.d, raw.c, raw.f); }
+      using base::set;
+      void set(const raw_pidcf_t &raw) { base::set(raw.p, raw.i, raw.d); set_Kc(raw.c); }
       void reset() {
         base::reset();
         prev_e_pos = 0;
@@ -296,12 +290,16 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       }
   };
 
+#endif // PIDTEMP
+
+#if ALL(PIDTEMP, PID_FAN_SCALING)
+
+  // The fan scaling values may be non-integer, so they can't be template arguments
+
   // @brief Fan scaled PID, this class implements the get_fan_scale_output() method
   // @tparam MIN_POW @see PID_t
   // @tparam MAX_POW @see PID_t
-  // @tparam SCALE_MIN_SPEED parameter from Configuration_adv.h
-  // @tparam SCALE_LIN_FACTOR parameter from Configuration_adv.h
-  template<int MIN_POW, int MAX_POW, int SCALE_MIN_SPEED, int SCALE_LIN_FACTOR>
+  template<int MIN_POW, int MAX_POW>
   struct PIDF_t : public PID_t<MIN_POW, MAX_POW> {
     private:
       using base = PID_t<MIN_POW, MAX_POW>;
@@ -311,27 +309,20 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       float f() const { return Kf; }
       void set_Kf(float f) { Kf = f; }
       float fTerm() const { return work_f; }
-      void set(float p, float i, float d, float c=1, float f=0) {
-        base::set_Kp(p);
-        base::set_Ki(i);
-        base::set_Kd(d);
-        base::set_Kc(c);
-        set_Kf(f);
-      }
-      void set(const raw_pid_t &raw) { set(raw.p, raw.i, raw.d); }
-      void set(const raw_pidcf_t &raw) { set(raw.p, raw.i, raw.d, raw.c, raw.f); }
+      using base::set;
+      void set(const raw_pidcf_t &raw) { base::set(raw.p, raw.i, raw.d); set_Kf(raw.f); }
 
       float get_fan_scale_output(const uint8_t fan_speed) {
         work_f = 0;
-        if (fan_speed > SCALE_MIN_SPEED)
-          work_f = Kf + (SCALE_LIN_FACTOR) * fan_speed;
+        if (fan_speed > (PID_FAN_SCALING_MIN_SPEED))
+          work_f = Kf + float(PID_FAN_SCALING_LIN_FACTOR) * fan_speed;
 
         return work_f;
       }
   };
 
   // @brief Inherits PID and PIDC - can't use proper diamond inheritance w/o virtual
-  template<int MIN_POW, int MAX_POW, int LPQ_ARR_SZ, int SCALE_MIN_SPEED, int SCALE_LIN_FACTOR>
+  template<int MIN_POW, int MAX_POW, int LPQ_ARR_SZ>
   struct PIDCF_t : public PIDC_t<MIN_POW, MAX_POW, LPQ_ARR_SZ> {
     private:
       using base = PID_t<MIN_POW, MAX_POW>;
@@ -345,20 +336,13 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       void set_Kf(float f) { Kf = f; }
       float cTerm() const { return cPID::cTerm(); }
       float fTerm() const { return work_f; }
-      void set(float p, float i, float d, float c=1, float f=0) {
-        base::set_Kp(p);
-        base::set_Ki(i);
-        base::set_Kd(d);
-        cPID::set_Kc(c);
-        set_Kf(f);
-      }
-      void set(const raw_pid_t &raw) { set(raw.p, raw.i, raw.d); }
-      void set(const raw_pidcf_t &raw) { set(raw.p, raw.i, raw.d, raw.c, raw.f); }
+      using base::set;
+      void set(const raw_pidcf_t &raw) { base::set(raw.p, raw.i, raw.d); set_Kc(raw.c); set_Kf(raw.f); }
 
       void reset() { cPID::reset(); }
 
       float get_fan_scale_output(const uint8_t fan_speed) {
-        work_f = fan_speed > (SCALE_MIN_SPEED) ? Kf + (SCALE_LIN_FACTOR) * fan_speed : 0;
+        work_f = fan_speed > (PID_FAN_SCALING_MIN_SPEED) ? Kf + float(PID_FAN_SCALING_LIN_FACTOR) * fan_speed : 0;
         return work_f;
       }
       float get_extrusion_scale_output(const bool is_active, const int32_t e_position, const float e_mm_per_step, const int16_t lpq_len) {
@@ -366,13 +350,17 @@ typedef struct { float p, i, d, c, f; } raw_pidcf_t;
       }
   };
 
+#endif // PIDTEMP && PID_FAN_SCALING
+
+#if ENABLED(PIDTEMP)
+
   typedef
     #if ALL(PID_EXTRUSION_SCALING, PID_FAN_SCALING)
-      PIDCF_t<MIN_POWER, PID_MAX, LPQ_MAX_LEN, PID_FAN_SCALING_MIN_SPEED, PID_FAN_SCALING_LIN_FACTOR>
+      PIDCF_t<MIN_POWER, PID_MAX, LPQ_MAX_LEN>
     #elif ENABLED(PID_EXTRUSION_SCALING)
       PIDC_t<MIN_POWER, PID_MAX, LPQ_MAX_LEN>
     #elif ENABLED(PID_FAN_SCALING)
-      PIDF_t<MIN_POWER, PID_MAX, PID_FAN_SCALING_MIN_SPEED, PID_FAN_SCALING_LIN_FACTOR>
+      PIDF_t<MIN_POWER, PID_MAX>
     #else
       PID_t<MIN_POWER, PID_MAX>
     #endif
@@ -543,8 +531,8 @@ struct PIDHeaterInfo : public HeaterInfo {
 template <int INCREASE, int HYSTERESIS, millis_t PERIOD>
 struct HeaterWatch {
   celsius_t target;
-  millis_t next_ms;
-  inline bool elapsed(const millis_t &ms) { return next_ms && ELAPSED(ms, next_ms); }
+  MTimeout24 timer;
+  inline bool elapsed(const millis_t &ms) { return timer.expiring(ms); }
   inline bool elapsed() { return elapsed(millis()); }
 
   inline bool check(const celsius_t curr) { return curr >= target; }
@@ -553,10 +541,10 @@ struct HeaterWatch {
   inline void restart(const celsius_t curr, const celsius_t tgt, const millis_t now=millis()) {
     if (tgt && curr < tgt - HYSTERESIS) {
       target = _MIN(curr + INCREASE, tgt - HYSTERESIS);
-      next_ms = next_millis(now + SEC_TO_MS(PERIOD));
+      timer.start(SEC_TO_MS(PERIOD), now);
     }
     else
-      next_ms = 0;
+      timer.cancel();
   }
 };
 
@@ -651,12 +639,14 @@ typedef struct { raw_adc_t raw_min, raw_max; celsius_t mintemp, maxtemp; } temp_
   typedef struct {
     autotemp_cfg_t cfg;
     bool enabled;
+    celsius_t last_target;  // The last target set by autotemp_task
 
     void reset() {
       cfg.min = AUTOTEMP_MIN;
       cfg.max = AUTOTEMP_MAX;
       cfg.factor = AUTOTEMP_FACTOR;
       enabled = false;
+      last_target = 0;
     }
     #if ENABLED(AUTOTEMP_PROPORTIONAL)
       void update(const celsius_t t) {
@@ -664,8 +654,8 @@ typedef struct { raw_adc_t raw_min, raw_max; celsius_t mintemp, maxtemp; } temp_
         cfg.max = t + AUTOTEMP_MAX_P;
       }
     #endif
+    float oldt = 0;
     float calculate(const celsius_t high) {
-      static float oldt = 0;
       float t = cfg.min + high * cfg.factor;
       NOMORE(t, cfg.max);
       if (t < oldt) t = t * (1.0f - (AUTOTEMP_OLDWEIGHT)) + oldt * (AUTOTEMP_OLDWEIGHT);
@@ -764,11 +754,11 @@ class Temperature {
 
       // Heater idle handling. Marlin creates one per hotend and one for the heated bed.
       typedef struct {
-        millis_t timeout_ms;
+        MTimeout24 timeout;
         bool timed_out;
-        inline void update(const millis_t &ms) { if (!timed_out && timeout_ms && ELAPSED(ms, timeout_ms)) timed_out = true; }
-        inline void start(const millis_t &ms) { timeout_ms = next_millis(millis() + ms); timed_out = false; }
-        inline void reset() { timeout_ms = 0; timed_out = false; }
+        inline void update(const millis_t &ms) { if (!timed_out && timeout.expiring(ms)) timed_out = true; }
+        inline void start(const millis_t &interval) { timeout.start(interval); timed_out = false; }
+        inline void reset() { timeout.cancel(); timed_out = false; }
         inline void expire() { start(0); }
       } heater_idle_t;
 
@@ -798,6 +788,7 @@ class Temperature {
     #if HAS_ADC_BUTTONS
       static uint32_t current_ADCKey_raw;
       static uint16_t ADCKey_count;
+      static volatile bool ADCKey_seen;   // The UI has read the sampled key
     #endif
 
     #if ENABLED(PID_EXTRUSION_SCALING)
@@ -823,18 +814,12 @@ class Temperature {
       #if WATCH_BED
         static bed_watch_t watch_bed;
       #endif
-      #if DISABLED(PIDTEMPBED)
-        static millis_t next_bed_check_ms;
-      #endif
       static temp_raw_range_t temp_sensor_range_bed;
     #endif
 
     #if HAS_HEATED_CHAMBER
       #if WATCH_CHAMBER
         static chamber_watch_t watch_chamber;
-      #endif
-      #if DISABLED(PIDTEMPCHAMBER)
-        static millis_t next_chamber_check_ms;
       #endif
       static temp_raw_range_t temp_sensor_range_chamber;
     #endif
@@ -843,7 +828,6 @@ class Temperature {
       #if WATCH_COOLER
         static cooler_watch_t watch_cooler;
       #endif
-      static millis_t next_cooler_check_ms, cooler_fan_flush_ms;
       static temp_raw_range_t temp_sensor_range_cooler;
     #endif
 
@@ -983,15 +967,15 @@ class Temperature {
      * Preheating hotends & bed
      */
     #if PREHEAT_TIME_HOTEND_MS > 0
-      static millis_t preheat_end_ms_hotend[HOTENDS];
+      static MTimeout24 preheat_timer_hotend[HOTENDS];
       static bool is_hotend_preheating(const uint8_t E_NAME) {
-        return preheat_end_ms_hotend[HOTEND_INDEX] && PENDING(millis(), preheat_end_ms_hotend[HOTEND_INDEX]);
+        return preheat_timer_hotend[HOTEND_INDEX].pending();
       }
       static void start_hotend_preheat_time(const uint8_t E_NAME) {
-        preheat_end_ms_hotend[HOTEND_INDEX] = next_millis(millis() + PREHEAT_TIME_HOTEND_MS);
+        preheat_timer_hotend[HOTEND_INDEX].start(PREHEAT_TIME_HOTEND_MS);
       }
       static void reset_hotend_preheat_time(const uint8_t E_NAME) {
-        preheat_end_ms_hotend[HOTEND_INDEX] = 0;
+        preheat_timer_hotend[HOTEND_INDEX].cancel();
       }
     #else
       static bool is_hotend_preheating(const uint8_t) { return false; }
@@ -999,15 +983,15 @@ class Temperature {
 
     #if HAS_HEATED_BED
       #if PREHEAT_TIME_BED_MS > 0
-        static millis_t preheat_end_ms_bed;
+        static MTimeout24 preheat_timer_bed;
         static bool is_bed_preheating() {
-          return preheat_end_ms_bed && PENDING(millis(), preheat_end_ms_bed);
+          return preheat_timer_bed.pending();
         }
         static void start_bed_preheat_time() {
-          preheat_end_ms_bed = next_millis(millis() + PREHEAT_TIME_BED_MS);
+          preheat_timer_bed.start(PREHEAT_TIME_BED_MS);
         }
         static void reset_bed_preheat_time() {
-          preheat_end_ms_bed = 0;
+          preheat_timer_bed.cancel();
         }
       #else
         static bool is_bed_preheating() { return false; }
@@ -1104,7 +1088,7 @@ class Temperature {
     #if ENABLED(AUTOTEMP)
       static autotemp_t autotemp;
       static void autotemp_update();
-      static void autotemp_M104_M109();
+      static void autotemp_M104_M109(const bool got_temp);
       static void autotemp_task();
     #endif
 
@@ -1145,7 +1129,9 @@ class Temperature {
 
       static bool wait_for_bed(const bool no_wait_for_cooling=true
         OPTARG(G26_CLICK_CAN_CANCEL, const bool click_to_cancel=false)
-      );
+      ) {
+        return wait_for_heater(H_BED, no_wait_for_cooling OPTARG(G26_CLICK_CAN_CANCEL, click_to_cancel));
+      }
 
       static void wait_for_bed_heating();
 
@@ -1164,6 +1150,11 @@ class Temperature {
       #if HAS_HEATED_BED
         static bool bed_settled(const uint16_t secs) { return temp_bed.settled(now_sec(), secs); }
       #endif
+
+      // Wait for a hotend (H_E0, H_E1, ...) or the bed (H_BED). Used by wait_for_hotend and wait_for_bed.
+      static bool wait_for_heater(const heater_id_t heater_id, const bool no_wait_for_cooling
+        OPTARG(G26_CLICK_CAN_CANCEL, const bool click_to_cancel)
+      );
 
       // Heaters to wait for: hotend 'e' is bit 'e', and the bed is HEATERS_BED
       static constexpr uint16_t HEATERS_BED = _BV(8);
@@ -1290,6 +1281,10 @@ class Temperature {
        */
       static bool auto_job_over_threshold();
       static void auto_job_check_timer(const bool can_start, const bool can_stop);
+    #endif
+
+    #if HAS_ADS1115
+      static void update_ads1115();
     #endif
 
     #if ENABLED(TEMP_TUNING_MAINTAIN_FAN)
@@ -1536,12 +1531,18 @@ class Temperature {
       };
 
       typedef struct {
-        millis_t timer = 0;
+        MTimeout24 timer;     // Runaway window. Not running until the temperature first settles.
         TRState state = TRInactive;
         celsius_float_t running_temp;
         #if ENABLED(THERMAL_PROTECTION_VARIANCE_MONITOR)
-          millis_t variance_timer = 0;
+          MTimeout24 variance_timer; // Variance window. Not running until the first window starts.
           celsius_float_t last_temp = 0.0, variance = 0.0;
+        #endif
+        #if ENABLED(THERMAL_PROTECTION_STUCK_HEATER)
+          millis_t stuck_timer = 0;
+          celsius_float_t stuck_low = 0.0;  // Lowest temperature seen while the heater is off (0 = not watching)
+          bool heater_stuck(const celsius_float_t current, const heater_id_t heater_id);
+          void reset_stuck() { stuck_low = 0; stuck_timer = 0; }
         #endif
         void run(const celsius_float_t current, const celsius_float_t target, const heater_id_t heater_id, const uint16_t period_seconds, const celsius_float_t hysteresis_degc);
       } tr_state_machine_t;

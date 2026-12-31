@@ -1009,7 +1009,7 @@ void onClickSDItem() {
 
 #else // !SCROLL_LONG_FILENAMES
 
-  char shift_name[FILENAME_LENGTH + 1] = "";
+  char shift_name[MENU_CHAR_LIMIT + 1] = "";
 
 #endif
 
@@ -1310,18 +1310,18 @@ void hmiInit() {
 }
 
 void eachMomentUpdate() {
-  static millis_t next_var_update_ms = 0, next_rts_update_ms = 0, next_status_update_ms = 0;
+  static MTimeout24 var_update_timer, rts_update_timer, status_update_timer;
   const millis_t ms = millis();
 
   #if HAS_BACKLIGHT_TIMEOUT
-    if (ui.backlight_off_ms && ELAPSED(ms, ui.backlight_off_ms)) {
+    if (ui.backlight_timer.expiring(ms)) {
       turnOffBacklight(); // Backlight off
-      ui.backlight_off_ms = 0;
+      ui.backlight_timer.cancel();
     }
   #endif
 
-  if (ELAPSED(ms, next_var_update_ms)) {
-    next_var_update_ms = ms + DWIN_VAR_UPDATE_INTERVAL;
+  if (var_update_timer.elapsed(ms)) {
+    var_update_timer.start(DWIN_VAR_UPDATE_INTERVAL, ms);
     FLIP(blink);
     updateVariable();
     #if HAS_ESDIAG
@@ -1350,20 +1350,20 @@ void eachMomentUpdate() {
 
   #if HAS_STATUS_MESSAGE_TIMEOUT
     bool did_expire = ui.status_reset_callback && (*ui.status_reset_callback)();
-    did_expire |= ui.status_message_expire_ms && ELAPSED(ms, ui.status_message_expire_ms);
+    did_expire |= ui.status_message_timer.expiring(ms);
     if (did_expire) ui.reset_status();
   #endif
 
-  if (ELAPSED(ms, next_status_update_ms)) {
-    next_status_update_ms = ms + DWIN_VAR_UPDATE_INTERVAL;
+  if (status_update_timer.elapsed(ms)) {
+    status_update_timer.start(DWIN_VAR_UPDATE_INTERVAL, ms);
     dwinDrawStatusMessage();
     #if ENABLED(SCROLL_LONG_FILENAMES)
       if (isMenu(fileMenu)) fileMenuIdle();
     #endif
   }
 
-  if (ELAPSED(ms, next_rts_update_ms)) {
-    next_rts_update_ms = ms + DWIN_UPDATE_INTERVAL;
+  if (rts_update_timer.elapsed(ms)) {
+    rts_update_timer.start(DWIN_UPDATE_INTERVAL, ms);
 
     if (!hmiFlag.home_flag) {
       if (hmiFlag.printing_flag != isPrinting()) {
@@ -1930,7 +1930,7 @@ void dwinSetDataDefaults() {
   #endif
   hmiData.mediaAutoMount = ENABLED(HAS_SD_EXTENDER);
   #if ALL(INDIVIDUAL_AXIS_HOMING_SUBMENU, MESH_BED_LEVELING)
-    hmiData.zAfterHoming = DEF_Z_AFTER_HOMING;
+    hmiData.zAfterHoming = Z_AFTER_HOMING;
   #endif
   #if ALL(LED_CONTROL_MENU, HAS_COLOR_LEDS)
     TERN_(LED_COLOR_PRESETS, leds.set_default());
@@ -1938,16 +1938,22 @@ void dwinSetDataDefaults() {
   #endif
   TERN_(PROUI_GCODE_PREVIEW, hmiData.enablePreview = true);
   #if HAS_BED_PROBE && DISABLED(BD_SENSOR)
-    hmiData.multiple_probing = MULTIPLE_PROBING;
+    probe.multiple_probing = MULTIPLE_PROBING;
   #endif
 }
 
 void dwinCopySettingsTo(char * const buff) {
+  #if HAS_BED_PROBE && DISABLED(BD_SENSOR)
+    hmiData.multiple_probing = probe.multiple_probing;
+  #endif
   memcpy(buff, &hmiData, sizeof(hmi_data_t));
 }
 
 void dwinCopySettingsFrom(const char * const buff) {
   memcpy(&hmiData, buff, sizeof(hmi_data_t));
+  #if HAS_BED_PROBE && DISABLED(BD_SENSOR)
+    probe.multiple_probing = hmiData.multiple_probing;
+  #endif
   if (hmiData.colorText == hmiData.colorBackground) dwinSetColorDefaults();
   DWINUI::setColors(hmiData.colorText, hmiData.colorBackground, hmiData.colorStatusBg);
   TERN_(PREVENT_COLD_EXTRUSION, applyExtMinT());
@@ -2291,8 +2297,8 @@ void setMoveZ() { hmiValue.axis = Z_AXIS; setPFloatOnClick(Z_MIN_POS, Z_MAX_POS,
   #endif
 
   #if DISABLED(BD_SENSOR)
-    void applyProbeMultiple() { hmiData.multiple_probing = menuData.value; }
-    void setProbeMultiple()  { setIntOnClick(0, 4, hmiData.multiple_probing, applyProbeMultiple); }
+    void applyProbeMultiple() { probe.multiple_probing = menuData.value; }
+    void setProbeMultiple()  { setIntOnClick(1, 10, probe.multiple_probing, applyProbeMultiple); }
   #endif
 
   void setProbeZSpeed()  { setPIntOnClick(60, 1000); }
@@ -3507,7 +3513,7 @@ void drawMoveMenu() {
         EDIT_ITEM(ICON_ProbeOffsetZ, MSG_ZPROBE_ZOFFSET, onDrawPFloat2Menu, setProbeOffsetZ, &probe.offset.z);
       #endif
       #if DISABLED(BD_SENSOR)
-        EDIT_ITEM(ICON_Cancel, MSG_ZPROBE_MULTIPLE, onDrawPInt8Menu, setProbeMultiple, &hmiData.multiple_probing);
+        EDIT_ITEM(ICON_Cancel, MSG_ZPROBE_MULTIPLE, onDrawPInt8Menu, setProbeMultiple, &probe.multiple_probing);
       #endif
       #if ENABLED(PROUI_ITEM_ZFR)
         EDIT_ITEM(ICON_ProbeZSpeed, MSG_Z_FEED_RATE, onDrawPIntMenu, setProbeZSpeed, &motion.z_probe_slow_mm_s);
@@ -3594,7 +3600,7 @@ void drawTuneMenu() {
     + 2 * ALL(PROUI_TUNING_GRAPH, PROUI_ITEM_PLOT)
     + TERN(CASE_LIGHT_MENU,
         1 + COUNT_ENABLED(CASELIGHT_USES_BRIGHTNESS, LED_CONTROL_MENU),
-        ENABLED(LED_CONTROL_MENU) && DISABLED(CASE_LIGHT_USE_NEOPIXEL)
+        (ENABLED(LED_CONTROL_MENU) && DISABLED(CASE_LIGHT_USE_NEOPIXEL))
       )
   );
   checkkey = ID_Menu;
