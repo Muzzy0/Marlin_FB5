@@ -193,7 +193,7 @@ public:
 
   FORCE_INLINE static feedRate_t homing_feedrate(const AxisEnum a) {
     float v = TERN0(HAS_Z_AXIS, homing_feedrate_mm_m.z);
-    #if DISABLED(DELTA)
+    #if NONE(DELTA, ROTARY_DELTA)
       NUM_AXIS_CODE(
              if (a == X_AXIS) v = homing_feedrate_mm_m.x,
         else if (a == Y_AXIS) v = homing_feedrate_mm_m.y,
@@ -487,6 +487,9 @@ public:
 
   #if HAS_SOFTWARE_ENDSTOPS
     static void apply_limits(xyz_pos_t &target);
+    #if ENABLED(SOFT_ENDSTOPS_REPORT_CLAMP)
+      static void report_clamp(const xyz_pos_t &requested, const xyz_pos_t &limited);
+    #endif
     static void update_software_endstops(const AxisEnum axis
       OPTARG(HAS_HOTEND_OFFSET, const uint8_t old_tool_index=0, const uint8_t new_tool_index=0)
     );

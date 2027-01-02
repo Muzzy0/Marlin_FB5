@@ -153,6 +153,10 @@
   #include "module/servo.h"
 #endif
 
+#if ENABLED(PEN_CHANGER)
+  #include "feature/pen_changer.h"
+#endif
+
 #if HAS_MOTOR_CURRENT_DAC
   #include "feature/dac/stepper_dac.h"
 #endif
@@ -175,6 +179,8 @@
 
 #if ENABLED(DELTA)
   #include "module/delta.h"
+#elif ENABLED(ROTARY_DELTA)
+  #include "module/rotary_delta.h"
 #elif ENABLED(POLARGRAPH)
   #include "module/polargraph.h"
 #elif IS_SCARA
@@ -397,6 +403,7 @@ void Marlin::startOrResumeJob() {
   if (!print_job_timer.isRunning() && !printingIsPaused()) {
     TERN_(GCODE_REPEAT_MARKERS, repeat.reset());
     TERN_(CANCEL_OBJECTS, cancelable.reset());
+    TERN_(FAN_MULTIPLIER, Fan::job_started());
     TERN_(LCD_SHOW_E_TOTAL, motion.e_move_accumulator = 0);
     TERN_(SET_REMAINING_TIME, ui.reset_remaining_time());
     TERN_(HAS_PRUSA_MMU3, MMU3::operation_statistics.reset_per_print_stats());
@@ -1529,6 +1536,10 @@ void setup() {
 
   #if HAS_SERVOS
     SETUP_RUN(servo_init());
+  #endif
+
+  #if ENABLED(PEN_CHANGER)
+    SETUP_RUN(pen_changer.init());
   #endif
 
   #if HAS_Z_SERVO_PROBE
