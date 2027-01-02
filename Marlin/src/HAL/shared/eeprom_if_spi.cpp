@@ -27,7 +27,7 @@
 
 #include "../../inc/MarlinConfig.h"
 
-#if ENABLED(SPI_EEPROM)
+#if ENABLED(SPI_EEPROM) && DISABLED(SPI_EEPROM_W25Q)   // W25Q has its own driver (HAL/shared/eeprom_if_spi_w25q.cpp)
 
 #include "eeprom_if.h"
 

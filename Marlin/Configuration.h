@@ -68,7 +68,7 @@
 
 // Choose the name from boards.h that matches your setup
 #ifndef MOTHERBOARD
-  #define MOTHERBOARD BOARD_RAMPS_14_EFB
+  #define MOTHERBOARD BOARD_MKS_ROBIN_NANO
 #endif
 
 // @section serial
@@ -83,7 +83,7 @@
  *
  * :[-3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
  */
-#define SERIAL_PORT 0
+#define SERIAL_PORT 3
 
 /**
  * Serial Port Baud Rate
@@ -96,7 +96,7 @@
  *
  * :[2400, 9600, 19200, 38400, 57600, 115200, 250000, 500000, 1000000]
  */
-#define BAUDRATE 250000
+#define BAUDRATE 115200
 
 //#define BAUD_RATE_GCODE     // Enable G-code M575 to set the baud rate
 
@@ -168,9 +168,9 @@
  *          TMC5130, TMC5130_STANDALONE, TMC5160, TMC5160_STANDALONE
  * :['A4988', 'A5984', 'DRV8825', 'LV8729', 'TB6560', 'TB6600', 'TMC2100', 'TMC2130', 'TMC2130_STANDALONE', 'TMC2160', 'TMC2160_STANDALONE', 'TMC2208', 'TMC2208_STANDALONE', 'TMC2209', 'TMC2209_STANDALONE', 'TMC2240', 'TMC2660', 'TMC2660_STANDALONE', 'TMC5130', 'TMC5130_STANDALONE', 'TMC5160', 'TMC5160_STANDALONE']
  */
-#define X_DRIVER_TYPE  A4988
-#define Y_DRIVER_TYPE  A4988
-#define Z_DRIVER_TYPE  A4988
+#define X_DRIVER_TYPE  TMC2208_STANDALONE
+#define Y_DRIVER_TYPE  TMC2208_STANDALONE
+#define Z_DRIVER_TYPE  TMC2208_STANDALONE
 //#define X2_DRIVER_TYPE A4988
 //#define Y2_DRIVER_TYPE A4988
 //#define Z2_DRIVER_TYPE A4988
@@ -182,7 +182,7 @@
 //#define U_DRIVER_TYPE  A4988
 //#define V_DRIVER_TYPE  A4988
 //#define W_DRIVER_TYPE  A4988
-#define E0_DRIVER_TYPE A4988
+#define E0_DRIVER_TYPE TMC2208_STANDALONE
 //#define E1_DRIVER_TYPE A4988
 //#define E2_DRIVER_TYPE A4988
 //#define E3_DRIVER_TYPE A4988
@@ -406,8 +406,11 @@
   //#define DIRECT_MIXING_IN_G1    // Allow ABCDHI mix factors in G1 movement commands
   //#define GRADIENT_MIX           // Support for gradient mixing with M166 and LCD
   //#define MIXING_PRESETS         // Assign 8 default V-tool presets for 2 or 3 MIXING_STEPPERS
+  //#define MIXING_VTOOLS_IN_EEPROM // Save V-tool mixes with M500, report with M503 and M163 (Requires EEPROM_SETTINGS)
+  //#define MIXING_LOCK_SINGLE_VTOOLS // Keep the first MIXING_STEPPERS V-tools as single filaments. M164 and the LCD can't change them.
   #if ENABLED(GRADIENT_MIX)
     //#define GRADIENT_VTOOL       // Add M166 T to use a V-tool index as a Gradient alias
+    //#define GRADIENT_MIX_IN_EEPROM // Save the Gradient Mix with M500, report with M503 (Requires EEPROM_SETTINGS)
   #endif
 #endif
 
@@ -754,9 +757,9 @@
     #define DEFAULT_KI_LIST {   1.08,   1.08 }
     #define DEFAULT_KD_LIST { 114.00, 114.00 }
   #else
-    #define DEFAULT_KP  22.20
-    #define DEFAULT_KI   1.08
-    #define DEFAULT_KD 114.00
+    #define DEFAULT_KP  17.04
+    #define DEFAULT_KI   1.31
+    #define DEFAULT_KD  55.34
   #endif
 #else
   #define BANG_MAX 255    // Limit hotend current while in bang-bang mode; 255=full current
@@ -845,7 +848,7 @@
  *
  * With this option disabled, bang-bang will be used. BED_LIMIT_SWITCHING enables hysteresis.
  */
-//#define PIDTEMPBED
+#define PIDTEMPBED
 
 #if ENABLED(PIDTEMPBED)
   //#define MIN_BED_POWER 0   // Min power to improve PID stability (0..MAX_BED_POWER).
@@ -854,9 +857,9 @@
 
   // 120V 250W silicone heater into 4mm borosilicate (MendelMax 1.5+)
   // from FOPDT model - kp=.39 Tp=405 Tdead=66, Tc set to 79.2, aggressive factor of .15 (vs .1, 1, 10)
-  #define DEFAULT_BED_KP  10.00
-  #define DEFAULT_BED_KI   0.023
-  #define DEFAULT_BED_KD 305.4
+  #define DEFAULT_BED_KP  40.68
+  #define DEFAULT_BED_KI   7.93
+  #define DEFAULT_BED_KD 139.15
 
   // FIND YOUR OWN: "M303 E-1 C8 S90" to run autotune on the bed at 90 degreesC for 8 cycles.
 #else
@@ -974,7 +977,7 @@
  * Note: For Bowden Extruders make this large enough to allow load/unload.
  */
 #define PREVENT_LENGTHY_EXTRUDE
-#define EXTRUDE_MAXLENGTH 200
+#define EXTRUDE_MAXLENGTH 710
 
 //===========================================================================
 //======================== Thermal Runaway Protection =======================
@@ -1043,6 +1046,39 @@
   #define POLARGRAPH_MAX_BELT_LEN  1035.0 // (mm) Belt length at full extension. Override with M665 H.
   #define DEFAULT_SEGMENTS_PER_SECOND 5   // Move segmentation based on duration
   #define PEN_UP_DOWN_MENU                // Add "Pen Up" and "Pen Down" to the MarlinUI menu
+#endif
+
+// @section plotter
+
+// Pen lift servo angles, used by PEN_UP_DOWN_MENU and PEN_CHANGER
+//#define PEN_UP_ANGLE   90               // (degrees)
+//#define PEN_DOWN_ANGLE 50               // (degrees)
+
+/**
+ * Pen Changer for plotters with CoreXY or Cartesian motion
+ *
+ * Pens wait in a passive dock at one side of the machine. The pen lift servo works
+ * the latch: lower to pick up a pen, raise all the way to let one go.
+ *
+ *   T0-T<n>  Change pens    T-1  Dock the pen    T<n> S1  The carriage holds pen <n>
+ *   M218     Set pen tip offsets
+ *
+ * Requires EXTRUDERS 0, a servo, and SERVO_DELAY long enough for the lift to move.
+ * XY must be homed before pens can be changed. So that G28 can't run into the pens, the dock axis
+ * must home away from the dock and home first (HOME_Y_BEFORE_X for a Y dock), with no QUICK_HOME.
+ */
+//#define PEN_CHANGER
+#if ENABLED(PEN_CHANGER)
+  #define PEN_CHANGER_PENS          8
+  #define PEN_CHANGER_SERVO_NR      0     // Index of the pen lift servo
+  #define PEN_CHANGER_ENGAGE_ANGLE  168   // (degrees) Lowered, to latch onto a docked pen
+  #define PEN_CHANGER_RELEASE_ANGLE 95    // (degrees) Raised all the way, to unlatch
+  #define PEN_CHANGER_DOCK_AXIS     Y     // Axis that moves into the dock, X or Y
+  #define PEN_CHANGER_DOCK_POS      0     // (mm) Carriage position on DOCK_AXIS when seated in the dock
+  #define PEN_CHANGER_SLOT_POS      { 25, 50, 75, 100, 125, 150, 175, 200 } // (mm) Pen positions on the other axis
+  #define PEN_CHANGER_CLEARANCE     30    // (mm) Distance from the dock where the carriage can pass docked pens
+  #define PEN_CHANGER_FEEDRATE      6000  // (mm/min) Travel to and from the dock
+  #define PEN_CHANGER_DOCK_FEEDRATE 1200  // (mm/min) Into and out of the dock
 #endif
 
 // @section pancakebot
@@ -1118,6 +1154,63 @@
   //#define DELTA_DIAGONAL_ROD_TRIM_TOWER { 0.0, 0.0, 0.0 } // (mm)
 
 #endif // DELTA
+
+// @section rotary delta
+
+/**
+ * Rotary Delta kinematics - BETA
+ *
+ * Tested only in the simulator so far. Use with caution and test thoroughly.
+ *
+ * A "delta robot". Three motors on a fixed base above the bed each turn an upper arm.
+ * A pair of parallel rods (the lower arm) joins each upper arm to the effector.
+ *
+ * The arms are placed like the towers of a DELTA: A at the front left, B at the front right,
+ * C at the back. Each arm homes upward to a MAX endstop.
+ *
+ * The A, B, and C steppers turn in degrees, so DEFAULT_AXIS_STEPS_PER_UNIT is in steps/°,
+ * DEFAULT_MAX_FEEDRATE is in °/s, DEFAULT_MAX_ACCELERATION is in °/s², and so on for XYZ.
+ * Arm angles are measured from horizontal, with positive angles above it.
+ *
+ * G28 homes all three arms at the Z homing feedrate.
+ */
+//#define ROTARY_DELTA
+#if ENABLED(ROTARY_DELTA)
+
+  // Make straight lines from many short moves (linear interpolation).
+  // This is a trade-off between visible corners (not enough segments)
+  // and processor overload (too many expensive trigonometry calls).
+  #define DEFAULT_SEGMENTS_PER_SECOND 200
+
+  // Radius of the area the nozzle may move in
+  #define PRINTABLE_RADIUS       90.0     // (mm)
+
+  // Distance from the bed center axis to the arm pivots. Set with M665 R.
+  #define ROTARY_DELTA_BASE_RADIUS 100.0  // (mm)
+
+  // Distance from the effector center to its rod joints. Set with M665 E.
+  #define ROTARY_DELTA_EFFECTOR_RADIUS 40.0 // (mm)
+
+  // Length of the upper arms, from the pivot to the rod joints. Set with M665 U.
+  #define ROTARY_DELTA_UPPER_ARM 120.0    // (mm)
+
+  // Length of the rods, between joint centers. Set with M665 L.
+  #define ROTARY_DELTA_LOWER_ARM 300.0    // (mm)
+
+  // Height of the arm pivots above the bed, less the distance
+  // from the effector's rod joints down to the nozzle. Set with M665 H.
+  #define ROTARY_DELTA_HEIGHT 350.0       // (mm)
+
+  // Arm angle at the endstops. Set with M665 T.
+  #define ROTARY_DELTA_HOME_ANGLE 40.0    // (°)
+
+  // Added to the home angle of each arm. Set with M665 A B C.
+  #define ROTARY_DELTA_ANGLE_TRIM { 0.0, 0.0, 0.0 } // (°)
+
+  // The lowest angle the arms may turn to
+  #define ROTARY_DELTA_MIN_ANGLE -75.0    // (°)
+
+#endif // ROTARY_DELTA
 
 // @section scara
 
@@ -1343,11 +1436,11 @@
  * Endstop "Hit" State
  * Set to the state (HIGH or LOW) that applies to each endstop.
  */
-#define X_MIN_ENDSTOP_HIT_STATE HIGH
+#define X_MIN_ENDSTOP_HIT_STATE LOW
 #define X_MAX_ENDSTOP_HIT_STATE HIGH
-#define Y_MIN_ENDSTOP_HIT_STATE HIGH
+#define Y_MIN_ENDSTOP_HIT_STATE LOW
 #define Y_MAX_ENDSTOP_HIT_STATE HIGH
-#define Z_MIN_ENDSTOP_HIT_STATE HIGH
+#define Z_MIN_ENDSTOP_HIT_STATE LOW
 #define Z_MAX_ENDSTOP_HIT_STATE HIGH
 #define I_MIN_ENDSTOP_HIT_STATE HIGH
 #define I_MAX_ENDSTOP_HIT_STATE HIGH
@@ -1409,7 +1502,7 @@
  * Override with M92 (when enabled below)
  *                                      X, Y, Z [, I [, J [, K...]]], E0 [, E1[, E2...]]
  */
-#define DEFAULT_AXIS_STEPS_PER_UNIT   { 80, 80, 400, 500 }
+#define DEFAULT_AXIS_STEPS_PER_UNIT   { 80, 80, 400, 400 }
 
 /**
  * Enable support for M92. Disable to save at least ~530 bytes of flash.
@@ -1421,7 +1514,7 @@
  * Override with M203
  *                                      X, Y, Z [, I [, J [, K...]]], E0 [, E1[, E2...]]
  */
-#define DEFAULT_MAX_FEEDRATE          { 300, 300, 5, 25 }
+#define DEFAULT_MAX_FEEDRATE          { 200, 200, 4, 50 }
 
 //#define LIMITED_MAX_FR_EDITING        // Limit edit via M203 or LCD to DEFAULT_MAX_FEEDRATE * 2
 #if ENABLED(LIMITED_MAX_FR_EDITING)
@@ -1434,7 +1527,7 @@
  * Override with M201
  *                                      X, Y, Z [, I [, J [, K...]]], E0 [, E1[, E2...]]
  */
-#define DEFAULT_MAX_ACCELERATION      { 3000, 3000, 100, 10000 }
+#define DEFAULT_MAX_ACCELERATION      { 3000, 3000, 100, 3000 }
 
 //#define LIMITED_MAX_ACCEL_EDITING     // Limit edit via M201 or LCD to DEFAULT_MAX_ACCELERATION * 2
 #if ENABLED(LIMITED_MAX_ACCEL_EDITING)
@@ -1449,9 +1542,9 @@
  *   M204 R    Retract Acceleration
  *   M204 T    Travel Acceleration
  */
-#define DEFAULT_ACCELERATION          3000    // X, Y, Z and E acceleration for printing moves
-#define DEFAULT_RETRACT_ACCELERATION  3000    // E acceleration for retracts
-#define DEFAULT_TRAVEL_ACCELERATION   3000    // X, Y, Z acceleration for travel (non printing) moves
+#define DEFAULT_ACCELERATION          1500    // X, Y, Z and E acceleration for printing moves
+#define DEFAULT_RETRACT_ACCELERATION  2000    // E acceleration for retracts
+#define DEFAULT_TRAVEL_ACCELERATION   1500    // X, Y, Z acceleration for travel (non printing) moves
 
 /**
  * Default Jerk limits (mm/s)
@@ -1953,8 +2046,8 @@
 
 // Invert the stepper direction. Change (or reverse the motor connector) if an axis goes the wrong way.
 #define INVERT_X_DIR false
-#define INVERT_Y_DIR true
-#define INVERT_Z_DIR false
+#define INVERT_Y_DIR false
+#define INVERT_Z_DIR true
 //#define INVERT_I_DIR false
 //#define INVERT_J_DIR false
 //#define INVERT_K_DIR false
@@ -1963,7 +2056,7 @@
 //#define INVERT_W_DIR false
 
 // For direct drive extruder v9 set to true, for geared extruder set to false.
-#define INVERT_E0_DIR false
+#define INVERT_E0_DIR true
 #define INVERT_E1_DIR false
 #define INVERT_E2_DIR false
 #define INVERT_E3_DIR false
@@ -2023,8 +2116,8 @@
 // @section geometry
 
 // The size of the printable area
-#define X_BED_SIZE 200
-#define Y_BED_SIZE 200
+#define X_BED_SIZE 250
+#define Y_BED_SIZE 210
 
 // Travel limits (linear=mm, rotational=°) after homing, corresponding to endstop positions.
 #define X_MIN_POS 0
@@ -2084,7 +2177,11 @@
 #endif
 
 #if ANY(MIN_SOFTWARE_ENDSTOPS, MAX_SOFTWARE_ENDSTOPS)
-  //#define SOFT_ENDSTOPS_MENU_ITEM  // Enable/Disable software endstops from the LCD
+  //#define SOFT_ENDSTOPS_MENU_ITEM              // Enable/Disable software endstops from the LCD
+  //#define SOFT_ENDSTOPS_REPORT_CLAMP           // Report on serial when software endstops shorten a move
+  #if ENABLED(SOFT_ENDSTOPS_REPORT_CLAMP)
+    //#define SOFT_ENDSTOPS_REPORT_CLAMP_STATUS  // Also show it on the LCD status line
+  #endif
 #endif
 
 /**
@@ -2102,9 +2199,9 @@
  * RAMPS-based boards use SERVO3_PIN for the first runout sensor.
  * For other boards you may need to define FIL_RUNOUT_PIN, FIL_RUNOUT2_PIN, etc.
  */
-//#define FILAMENT_RUNOUT_SENSOR
+#define FILAMENT_RUNOUT_SENSOR
 #if ENABLED(FILAMENT_RUNOUT_SENSOR)
-  #define FIL_RUNOUT_ENABLED_DEFAULT true // Enable the sensor on startup. Override with M412 followed by M500.
+  #define FIL_RUNOUT_ENABLED_DEFAULT false // Enable the sensor on startup. Override with M412 followed by M500.
   #define NUM_RUNOUT_SENSORS   1          // Number of sensors, up to one per extruder. Define a FIL_RUNOUT#_PIN for each.
 
   #define FIL_RUNOUT_STATE     LOW        // Pin state indicating that filament is NOT present.
@@ -2250,7 +2347,7 @@
 //#define AUTO_BED_LEVELING_LINEAR
 //#define AUTO_BED_LEVELING_BILINEAR
 //#define AUTO_BED_LEVELING_UBL
-//#define MESH_BED_LEVELING
+#define MESH_BED_LEVELING
 
 /**
  * Commands to execute at the start of G29 probing,
@@ -2269,7 +2366,7 @@
  * these options to restore the prior leveling state or to always enable
  * leveling immediately after G28.
  */
-//#define RESTORE_LEVELING_AFTER_G28
+#define RESTORE_LEVELING_AFTER_G28
 //#define ENABLE_LEVELING_AFTER_G28
 
 /**
@@ -2412,7 +2509,7 @@
   //=================================== Mesh ==================================
   //===========================================================================
 
-  #define MESH_INSET 10          // (mm) Set Mesh bounds as an inset region of the bed
+  #define MESH_INSET 20          // (mm) Set Mesh bounds as an inset region of the bed
   #define GRID_MAX_POINTS_X 3
   #define GRID_MAX_POINTS_Y GRID_MAX_POINTS_X
 
@@ -2424,12 +2521,12 @@
  * Add a bed leveling sub-menu for ABL or MBL.
  * Include a guided procedure if manual probing is enabled.
  */
-//#define LCD_BED_LEVELING
+#define LCD_BED_LEVELING
 
 #if ENABLED(LCD_BED_LEVELING)
   #define MESH_EDIT_Z_STEP  0.025 // (mm) Step size while manually probing Z axis.
   #define LCD_PROBE_Z_RANGE 4     // (mm) Z Range centered on Z_MIN_POS for LCD Z adjustment
-  //#define MESH_EDIT_MENU        // Add a menu to edit mesh points
+  #define MESH_EDIT_MENU        // Add a menu to edit mesh points
 #endif
 
 // Add a menu item to move between bed corners for manual bed adjustment
@@ -2593,7 +2690,21 @@
  *   M501 - Read settings from EEPROM. (i.e., Throw away unsaved changes)
  *   M502 - Revert settings to "factory" defaults. (Follow with M500 to init the EEPROM.)
  */
-//#define EEPROM_SETTINGS     // Persistent storage with M500 and M501
+#define EEPROM_SETTINGS     // Persistent storage with M500 and M501
+
+/**
+ * Flying Bear / MKS Robin Nano: keep the settings in the board's W25Q SPI flash
+ * (4 KB at 0x700000, away from the vendor's assets) instead of the MCU's flash.
+ * Comment out EEPROM_W25Q to use the MCU flash again.
+ */
+#define EEPROM_W25Q
+#if ENABLED(EEPROM_W25Q)
+  #define SPI_EEPROM_W25Q
+  #define SPI_EEPROM
+  #define SPI_EEPROM_OFFSET   0x700000
+  #define MARLIN_EEPROM_SIZE  4096
+#endif
+
 //#define DISABLE_M503        // Saves ~2700 bytes of flash. Disable for release!
 #define EEPROM_CHITCHAT       // Give feedback on EEPROM commands. Disable to save flash.
 #define EEPROM_BOOT_SILENT    // Keep M503 quiet and only give errors during first load
@@ -2657,11 +2768,11 @@
  *    P1  Raise the nozzle always to Z-park height.
  *    P2  Raise the nozzle by Z-park amount, limited to Z_MAX_POS.
  */
-//#define NOZZLE_PARK_FEATURE
+#define NOZZLE_PARK_FEATURE
 
 #if ENABLED(NOZZLE_PARK_FEATURE)
   // Specify a park position as { X, Y, Z_raise }
-  #define NOZZLE_PARK_POINT { (X_MIN_POS + 10), (Y_MAX_POS - 10), 20 }
+  #define NOZZLE_PARK_POINT { (X_MIN_POS + 10), 10, 20 }
   #define NOZZLE_PARK_MOVE          0   // Park motion: 0 = XY Move, 1 = X Only, 2 = Y Only, 3 = X before Y, 4 = Y before X
   #define NOZZLE_PARK_Z_RAISE_MIN   2   // (mm) Always raise Z by at least this distance
   #define NOZZLE_PARK_XY_FEEDRATE 100   // (mm/s) X and Y axes feedrate (also used for delta Z axis)
@@ -2839,7 +2950,7 @@
  * SD Card support is disabled by default. If your controller has an SD slot,
  * you must uncomment the following option or it won't work.
  */
-//#define SDSUPPORT
+#define SDSUPPORT
 
 /**
  * SD CARD: ENABLE CRC
@@ -3606,7 +3717,7 @@
 // 480x320, 3.5", FSMC Display From MKS
 // Usually paired with MKS Robin Nano V1.2
 //
-//#define MKS_ROBIN_TFT35
+#define MKS_ROBIN_TFT35
 
 //
 // 480x272, 4.3", FSMC Display From MKS
@@ -3691,7 +3802,7 @@
  *   root of your SD card, together with the compiled firmware.
  */
 //#define TFT_CLASSIC_UI
-//#define TFT_COLOR_UI
+#define TFT_COLOR_UI
 //#define TFT_LVGL_UI
 
 #if ENABLED(TFT_COLOR_UI)
@@ -3771,7 +3882,7 @@
 //
 // Touch Screen Settings
 //
-//#define TOUCH_SCREEN
+#define TOUCH_SCREEN
 #if ENABLED(TOUCH_SCREEN)
   #define BUTTON_DELAY_EDIT      50 // (ms) Button repeat delay for edit screens
   #define BUTTON_DELAY_MENU     250 // (ms) Button repeat delay for menus
@@ -3782,10 +3893,10 @@
 
   #define TOUCH_SCREEN_CALIBRATION
 
-  //#define TOUCH_CALIBRATION_X 12316
-  //#define TOUCH_CALIBRATION_Y -8981
-  //#define TOUCH_OFFSET_X        -43
-  //#define TOUCH_OFFSET_Y        257
+  #define TOUCH_CALIBRATION_X  17880
+  #define TOUCH_CALIBRATION_Y -12234
+  #define TOUCH_OFFSET_X         -45
+  #define TOUCH_OFFSET_Y         349
   //#define TOUCH_ORIENTATION TOUCH_LANDSCAPE
 
   #if ALL(TOUCH_SCREEN_CALIBRATION, EEPROM_SETTINGS)
